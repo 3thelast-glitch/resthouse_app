@@ -57,10 +57,8 @@ android {
 
     buildTypes {
         release {
-            signingConfig = if (hasReleaseProperties) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
+            if (hasReleaseProperties) {
+                signingConfig = signingConfigs.getByName("release")
             }
         }
     }
@@ -77,6 +75,28 @@ val validateReleaseConfiguration = tasks.register("validateReleaseConfiguration"
         }
         if (requestedApplicationId?.startsWith("com.example.") == true) {
             throw GradleException("com.example application IDs are rejected for production builds.")
+        }
+        if (!hasReleaseProperties) {
+            throw GradleException(
+                "Release builds require android/key.properties with the official signing key. Debug builds are unaffected.",
+            )
+        }
+        val storeFilePath = releaseProperties.getProperty("storeFile")
+        val storePassword = releaseProperties.getProperty("storePassword")
+        val keyAlias = releaseProperties.getProperty("keyAlias")
+        val keyPassword = releaseProperties.getProperty("keyPassword")
+        if (storeFilePath.isNullOrBlank() ||
+            storePassword.isNullOrBlank() ||
+            keyAlias.isNullOrBlank() ||
+            keyPassword.isNullOrBlank()) {
+            throw GradleException(
+                "android/key.properties is missing storeFile, storePassword, keyAlias, or keyPassword.",
+            )
+        }
+        if (!rootProject.file(storeFilePath).exists()) {
+            throw GradleException(
+                "Release keystore file was not found: $storeFilePath",
+            )
         }
     }
 }
