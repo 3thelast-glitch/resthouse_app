@@ -43,7 +43,15 @@ class _FinancePageState extends State<FinancePage> {
   List<int> _availableYears = [DateTime.now().year];
   bool _isLoaded = false;
 
-  List<int> _getYearRange() => _availableYears;
+  List<int> _getYearRange() {
+    final currentYear = DateTime.now().year;
+    final earliestAvailable = _availableYears.isEmpty
+        ? currentYear
+        : _availableYears.reduce((a, b) => a < b ? a : b);
+    final startYear =
+        earliestAvailable < currentYear ? earliestAvailable : currentYear;
+    return [for (var year = 2100; year >= startYear; year--) year];
+  }
 
   bool _isActiveBooking(Map<String, dynamic> booking) {
     return booking['status'] != DatabaseHelper.statusCancelled;
