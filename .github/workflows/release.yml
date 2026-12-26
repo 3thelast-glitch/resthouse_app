@@ -64,7 +64,7 @@ jobs:
         run: |
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | tee signature.txt
-          grep -qi "2D:4E:73:63:B4:37:B6:6F:80:6A:6D:3B:C8:F9:C6:D3:77:BA:B7:8F:FA:A5:33:26:7C:42:B8:F2:AD:C5:2B:1D" signature.txt || { echo "Certificate fingerprint mismatch"; exit 1; }
+          grep -qi "2d4e7363b437b66f806a6d3bc8f9c6d377bab78ffaa533267c42b8f2adc52b1d" signature.txt || { echo "Certificate fingerprint mismatch"; exit 1; }
 
       - name: Upload release APK
         uses: actions/upload-artifact@v7
