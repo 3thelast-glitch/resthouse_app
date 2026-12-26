@@ -2453,19 +2453,25 @@ class _FinancePageState extends State<FinancePage> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  const Icon(Icons.list_alt, color: AppColors.primary),
-                  const SizedBox(width: 8),
-                  Text(
-                    'سجل المصروفات التشغيلية',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16.sp(context),
-                      color: AppColors.heading,
+              Expanded(
+                child: Row(
+                  children: [
+                    const Icon(Icons.list_alt, color: AppColors.primary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'سجل المصروفات التشغيلية',
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16.sp(context),
+                          color: AppColors.heading,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               ElevatedButton.icon(
                 onPressed: _showAddExpenseDialog,
