@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart' as pp;
 
 import '../database_helper.dart';
+import '../utils/money_input.dart';
 import '../utils/responsive.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -22,6 +23,7 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   bool _isLoading = false;
+  bool _restoreLocked = false;
 
   String _timestamp() {
     final now = DateTime.now();
@@ -34,26 +36,103 @@ class _SettingsPageState extends State<SettingsPage> {
     await io.File(outputPath).writeAsString(encoded, flush: true);
   }
 
-  Future<String> _createRecoveryBackup() async {
-    final databasePath = await DatabaseHelper.instance.getDatabasePath();
-    final recoveryPath = p.join(
-      p.dirname(databasePath),
-      'resthouse_recovery_${_timestamp()}.json',
+  /// Same destination rules as a manual JSON export, so the file is reachable.
+  Future<String?> _chooseBackupSavePath({
+    required String fileName,
+    required String dialogTitle,
+  }) async {
+    String? outputPath;
+
+    if (io.Platform.isWindows || io.Platform.isMacOS || io.Platform.isLinux) {
+      outputPath = await FilePicker.platform.saveFile(
+        dialogTitle: dialogTitle,
+        fileName: fileName,
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+      );
+    } else if (io.Platform.isIOS) {
+      // iOS لا يقدم اختيار مجلد موثوقًا للحفظ؛ نستخدم مستندات التطبيق
+      // ونفعّل File Sharing في Info.plist للوصول إليها عبر تطبيق الملفات أو Finder.
+      final documentsDirectory = await pp.getApplicationDocumentsDirectory();
+      outputPath = p.join(documentsDirectory.path, fileName);
+    } else {
+      final selectedDir = await FilePicker.platform.getDirectoryPath(
+        dialogTitle: dialogTitle,
+      );
+      if (selectedDir == null) return null;
+      outputPath = p.join(selectedDir, fileName);
+    }
+
+    if (outputPath == null) return null;
+    return outputPath.endsWith('.json') ? outputPath : '$outputPath.json';
+  }
+
+  String _ltrIsolate(String value) => '\u2066$value\u2069';
+
+  String _fileNameOf(String path) => p.basename(path);
+
+  bool _samePath(String left, String right) =>
+      p.equals(p.normalize(left), p.normalize(right));
+
+  Future<String?> _createSafetySnapshot({required String sourceBackupPath}) async {
+    final snapshotPath = await _chooseBackupSavePath(
+      fileName: 'resthouse_safety_${_timestamp()}.json',
+      dialogTitle: 'اختر موقع حفظ نسخة الأمان',
     );
-    await _writeStructuredBackup(recoveryPath);
-    return recoveryPath;
+    if (snapshotPath == null) return null;
+    if (_samePath(snapshotPath, sourceBackupPath)) {
+      throw const FormatException(BackupRestoreCopy.snapshotSaveFailed);
+    }
+    await _writeStructuredBackup(snapshotPath);
+    final saved = io.File(snapshotPath);
+    if (!await saved.exists()) {
+      throw const FormatException(BackupRestoreCopy.snapshotSaveFailed);
+    }
+    final decoded = jsonDecode(await saved.readAsString());
+    if (decoded is! Map) {
+      throw const FormatException(BackupRestoreCopy.snapshotSaveFailed);
+    }
+    DatabaseHelper.instance.previewBackupData(
+      Map<String, dynamic>.from(decoded),
+    );
+    return snapshotPath;
   }
 
   Future<Map<String, dynamic>> _readStructuredBackup(String sourcePath) async {
     final source = io.File(sourcePath);
     if (!await source.exists()) {
-      throw const FormatException('تعذر الوصول إلى ملف النسخة الاحتياطية.');
+      throw const FormatException(BackupRestoreCopy.invalidFile);
     }
-    final decoded = jsonDecode(await source.readAsString());
-    if (decoded is! Map) {
-      throw const FormatException('صيغة ملف النسخة الاحتياطية غير صالحة.');
+    try {
+      final decoded = jsonDecode(await source.readAsString());
+      if (decoded is! Map) {
+        throw const FormatException(BackupRestoreCopy.invalidFile);
+      }
+      return Map<String, dynamic>.from(decoded);
+    } catch (_) {
+      throw const FormatException(BackupRestoreCopy.invalidFile);
     }
-    return Map<String, dynamic>.from(decoded);
+  }
+
+  Future<_LiveSectionCounts> _readLiveCounts() async {
+    final helper = DatabaseHelper.instance;
+    return _LiveSectionCounts(
+      renters: (await helper.queryAllRenters()).length,
+      bookings: (await helper.queryAllBookings()).length,
+      payments: (await helper.queryAllPayments()).length,
+      refunds: (await helper.queryAllRefunds()).length,
+      depositEvents: (await helper.queryAllDepositEvents()).length,
+      expenses: (await helper.queryAllExpenses()).length,
+      auditEvents: (await helper.queryRecentAuditEvents(limit: 100000)).length,
+    );
+  }
+
+  String _userFacingError(Object error, {required bool restoreStarted}) {
+    if (error is FormatException && error.message.isNotEmpty) {
+      return error.message;
+    }
+    if (restoreStarted) return BackupRestoreCopy.restoreFailed;
+    return BackupRestoreCopy.invalidFile;
   }
 
   Future<void> _exportBackup() async {
@@ -61,32 +140,11 @@ class _SettingsPageState extends State<SettingsPage> {
 
     try {
       final fileName = 'resthouse_backup_${_timestamp()}.json';
-      String? outputPath;
-
-      if (io.Platform.isWindows || io.Platform.isMacOS || io.Platform.isLinux) {
-        outputPath = await FilePicker.platform.saveFile(
-          dialogTitle: 'اختر موقع حفظ النسخة الاحتياطية',
-          fileName: fileName,
-          type: FileType.custom,
-          allowedExtensions: ['json'],
-        );
-      } else if (io.Platform.isIOS) {
-        // iOS لا يقدم اختيار مجلد موثوقًا للحفظ؛ نستخدم مستندات التطبيق
-        // ونفعّل File Sharing في Info.plist للوصول إليها عبر تطبيق الملفات أو Finder.
-        final documentsDirectory = await pp.getApplicationDocumentsDirectory();
-        outputPath = p.join(documentsDirectory.path, fileName);
-      } else {
-        final selectedDir = await FilePicker.platform.getDirectoryPath(
-          dialogTitle: 'اختر مجلد حفظ النسخة الاحتياطية',
-        );
-        if (selectedDir == null) return;
-        outputPath = p.join(selectedDir, fileName);
-      }
-
-      if (outputPath == null) return;
-      final normalizedPath = outputPath.endsWith('.json')
-          ? outputPath
-          : '$outputPath.json';
+      final normalizedPath = await _chooseBackupSavePath(
+        fileName: fileName,
+        dialogTitle: 'اختر موقع حفظ النسخة الاحتياطية',
+      );
+      if (normalizedPath == null) return;
       await _writeStructuredBackup(normalizedPath);
 
       if (!mounted) return;
@@ -139,99 +197,79 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
-  Future<void> _importBackup() async {
-    final confirm = await showDialog<bool>(
+  Future<void> _showRestoreMessage(String message) async {
+    if (!mounted) return;
+    await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         scrollable: true,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Row(
-          children: [
-            Icon(
-              Icons.warning_amber_rounded,
-              color: AppColors.warningText,
-              size: 28,
-            ),
-            SizedBox(width: 8),
-            Text('تأكيد استيراد البيانات'),
-          ],
-        ),
-        content: const Text(
-          'سيتم التحقق من ملف JSON واستبدال البيانات داخل معاملة آمنة. قبل الاستبدال ستُنشأ نسخة استرجاع تلقائية من بياناتك الحالية.',
-          style: TextStyle(height: 1.5),
-        ),
+        title: const Text('الاستعادة'),
+        content: Text(message, style: const TextStyle(height: 1.5)),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('إلغاء'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.amber.shade800,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-            child: const Text('اختيار النسخة والاستعادة'),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('حسنًا'),
           ),
         ],
       ),
     );
-    if (confirm != true) return;
+  }
 
+  Future<void> _importBackup() async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['json'],
     );
     if (result == null || result.files.single.path == null) return;
+    final sourcePath = result.files.single.path!;
 
     setState(() => _isLoading = true);
+    var restoreStarted = false;
     try {
-      final backup = await _readStructuredBackup(result.files.single.path!);
-      final recoveryPath = await _createRecoveryBackup();
-      await DatabaseHelper.instance.restoreBackupData(backup);
-
+      final backup = await _readStructuredBackup(sourcePath);
+      final preview = DatabaseHelper.instance.previewBackupData(backup);
+      final liveCounts = await _readLiveCounts();
       if (!mounted) return;
-      await showDialog<void>(
+      setState(() => _isLoading = false);
+
+      final confirm = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          scrollable: true,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          title: const Row(
-            children: [
-              Icon(Icons.check_circle, color: Color(0xFF10B981), size: 28),
-              SizedBox(width: 8),
-              Text('تمت الاستعادة بنجاح'),
-            ],
-          ),
-          content: Text(
-            'تمت استعادة البيانات وتحديث واجهات التطبيق. احتُفظ بنسخة استرجاع تلقائية من بياناتك السابقة في:\n\n$recoveryPath',
-            style: const TextStyle(height: 1.4),
-          ),
-          actions: [
-            ElevatedButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-                widget.onDatabaseRestored();
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-              child: const Text('موافق'),
-            ),
-          ],
+        barrierDismissible: false,
+        builder: (ctx) => _RestorePreviewDialog(
+          preview: preview,
+          liveCounts: liveCounts,
         ),
       );
-    } catch (error) {
-      if (mounted) {
+      if (confirm != true) return;
+
+      if (!mounted) return;
+      setState(() {
+        _isLoading = true;
+        _restoreLocked = true;
+      });
+      DatabaseHelper.instance.beginRestoreSession();
+      try {
+        String? snapshotPath;
+        try {
+          snapshotPath = await _createSafetySnapshot(
+            sourceBackupPath: sourcePath,
+          );
+        } catch (_) {
+          await _showRestoreMessage(BackupRestoreCopy.snapshotSaveFailed);
+          return;
+        }
+        if (snapshotPath == null) {
+          await _showRestoreMessage(BackupRestoreCopy.snapshotCancelled);
+          return;
+        }
+
+        restoreStarted = true;
+        await DatabaseHelper.instance.restoreBackupData(backup);
+        widget.onDatabaseRestored();
+
+        if (!mounted) return;
+        final snapshotName = _fileNameOf(snapshotPath);
         await showDialog<void>(
           context: context,
           builder: (ctx) => AlertDialog(
@@ -239,28 +277,38 @@ class _SettingsPageState extends State<SettingsPage> {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
             ),
-            title: const Row(
-              children: [
-                Icon(Icons.error_outline, color: AppColors.errorText, size: 28),
-                SizedBox(width: 8),
-                Text('فشل استيراد البيانات'),
-              ],
-            ),
+            title: const Text('تمت الاستعادة بنجاح'),
             content: Text(
-              'تعذر التحقق من النسخة أو استعادتها. لم تُستبدل البيانات عند فشل المعاملة.\n\nالسبب: $error',
-              style: const TextStyle(height: 1.4),
+              'حُفظت بياناتك السابقة في الملف: ${_ltrIsolate(snapshotName)} وللرجوع إليها، استعد هذا الملف من الإعدادات.',
+              style: const TextStyle(height: 1.5),
             ),
             actions: [
-              TextButton(
+              ElevatedButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('حسنًا'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(48, 48),
+                ),
+                child: const Text('موافق'),
               ),
             ],
           ),
         );
+      } finally {
+        DatabaseHelper.instance.endRestoreSession();
       }
+    } catch (error) {
+      await _showRestoreMessage(
+        _userFacingError(error, restoreStarted: restoreStarted),
+      );
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _restoreLocked = false;
+        });
+      }
     }
   }
 
@@ -281,7 +329,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ],
             ),
             content: const Text(
-              'سيُمسح جميع المستأجرين والحجوزات والدفعات والمصروفات وسجل التدقيق من هذا الجهاز. لا يمكن التراجع عن المسح من داخل التطبيق، لكن سيُنشئ التطبيق نسخة استعادة JSON تلقائية قبل التنفيذ.',
+              'سيُمسح جميع المستأجرين والحجوزات والدفعات والاستردادات والمصروفات وسجل التدقيق من هذا الجهاز. لا يمكن التراجع عن المسح من داخل التطبيق، لكن سيُنشئ التطبيق نسخة استعادة JSON تلقائية قبل التنفيذ.',
               style: TextStyle(height: 1.5),
             ),
             actions: [
@@ -305,7 +353,12 @@ class _SettingsPageState extends State<SettingsPage> {
 
     setState(() => _isLoading = true);
     try {
-      final recoveryPath = await _createRecoveryBackup();
+      final recoveryPath = await _chooseBackupSavePath(
+        fileName: 'resthouse_safety_${_timestamp()}.json',
+        dialogTitle: 'اختر موقع حفظ نسخة الأمان',
+      );
+      if (recoveryPath == null) return;
+      await _writeStructuredBackup(recoveryPath);
       final result = await DatabaseHelper.instance.clearLocalData();
       if (!mounted) return;
       await showDialog<void>(
@@ -357,7 +410,9 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return PopScope(
+      canPop: !_restoreLocked,
+      child: Scaffold(
       backgroundColor: AppColors.background,
       body: Center(
         child: SingleChildScrollView(
@@ -415,13 +470,24 @@ class _SettingsPageState extends State<SettingsPage> {
                     const Divider(height: 1),
                     const SizedBox(height: 32),
                     if (_isLoading)
-                      const Center(
+                      Center(
                         child: Padding(
-                          padding: EdgeInsets.all(16.0),
-                          child: CircularProgressIndicator(
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              AppColors.primary,
-                            ),
+                          padding: const EdgeInsets.all(16.0),
+                          child: Column(
+                            children: [
+                              const CircularProgressIndicator(
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  AppColors.primary,
+                                ),
+                              ),
+                              if (_restoreLocked) ...[
+                                const SizedBox(height: 12),
+                                const Text(
+                                  BackupRestoreCopy.restoreProgress,
+                                  textAlign: TextAlign.center,
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                       )
@@ -526,6 +592,359 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ),
       ),
+    ),
+    );
+  }
+}
+
+class _LiveSectionCounts {
+  const _LiveSectionCounts({
+    required this.renters,
+    required this.bookings,
+    required this.payments,
+    required this.refunds,
+    required this.depositEvents,
+    required this.expenses,
+    required this.auditEvents,
+  });
+
+  final int renters;
+  final int bookings;
+  final int payments;
+  final int refunds;
+  final int depositEvents;
+  final int expenses;
+  final int auditEvents;
+}
+
+class _RestorePreviewDialog extends StatelessWidget {
+  const _RestorePreviewDialog({
+    required this.preview,
+    required this.liveCounts,
+  });
+
+  final BackupPreview preview;
+  final _LiveSectionCounts liveCounts;
+
+  bool _stackRows(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(1) >= 1.5;
+
+  String _countValue(int backupCount, int currentCount) =>
+      '$backupCount (الحالي: $currentCount)';
+
+  String _formatBackupDate(String raw) {
+    final parsed = DateTime.tryParse(raw);
+    if (parsed == null) return raw;
+    final local = parsed.toLocal();
+    final month = local.month.toString().padLeft(2, '0');
+    final day = local.day.toString().padLeft(2, '0');
+    return '${local.year}-$month-$day';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final stacked = _stackRows(context);
+    final warningText = preview.isEmptyBackup
+        ? '${BackupRestoreCopy.emptyBackup}\n\n${BackupRestoreCopy.replaceWarning}'
+        : BackupRestoreCopy.replaceWarning;
+
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 420,
+          maxHeight: MediaQuery.sizeOf(context).height - 48,
+        ),
+        child: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'معاينة النسخة الاحتياطية',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    if (preview.createdAt != null) ...[
+                      const SizedBox(height: 12),
+                      _PreviewRow(
+                        label: 'تاريخ النسخة',
+                        value: _formatBackupDate(preview.createdAt!),
+                        stacked: stacked,
+                        ltrValue: true,
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    _PreviewCard(
+                      children: [
+                        _PreviewRow(
+                          label: 'المستأجرون',
+                          value: _countValue(
+                            preview.renterCount,
+                            liveCounts.renters,
+                          ),
+                          stacked: stacked,
+                        ),
+                        _PreviewRow(
+                          label: 'الحجوزات',
+                          value: _countValue(
+                            preview.bookingCount,
+                            liveCounts.bookings,
+                          ),
+                          stacked: stacked,
+                        ),
+                        _PreviewRow(
+                          label: 'الدفعات',
+                          value: _countValue(
+                            preview.paymentCount,
+                            liveCounts.payments,
+                          ),
+                          stacked: stacked,
+                        ),
+                        if (preview.includesRefunds)
+                          _PreviewRow(
+                            label: 'الاستردادات',
+                            value: _countValue(
+                              preview.refundCount,
+                              liveCounts.refunds,
+                            ),
+                            stacked: stacked,
+                          )
+                        else
+                          const Text(
+                            BackupRestoreCopy.legacyRefundsMissing,
+                            style: TextStyle(height: 1.5),
+                          ),
+                        if (preview.includesDepositEvents)
+                          _PreviewRow(
+                            label: 'سجل التأمين',
+                            value: _countValue(
+                              preview.depositEventCount,
+                              liveCounts.depositEvents,
+                            ),
+                            stacked: stacked,
+                          )
+                        else
+                          const Text(
+                            BackupRestoreCopy.legacyDepositEventsMissing,
+                            style: TextStyle(height: 1.5),
+                          ),
+                        _PreviewRow(
+                          label: 'المصروفات',
+                          value: _countValue(
+                            preview.expenseCount,
+                            liveCounts.expenses,
+                          ),
+                          stacked: stacked,
+                        ),
+                        if (preview.includesAuditHistory)
+                          _PreviewRow(
+                            label: 'سجل العمليات',
+                            value: _countValue(
+                              preview.auditEventCount,
+                              liveCounts.auditEvents,
+                            ),
+                            stacked: stacked,
+                          )
+                        else
+                          const Text(
+                            BackupRestoreCopy.v1AuditMissing,
+                            style: TextStyle(height: 1.5),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    _PreviewCard(
+                      children: [
+                        _PreviewRow(
+                          label: 'إجمالي قيمة الحجوزات',
+                          value:
+                              '${MoneyInput.format(preview.bookingsTotal)} ريال',
+                          stacked: stacked,
+                          boldValue: true,
+                          ltrValue: true,
+                        ),
+                        _PreviewRow(
+                          label: 'إجمالي المبالغ المدفوعة',
+                          value:
+                              '${MoneyInput.format(preview.paymentsTotal)} ريال',
+                          stacked: stacked,
+                          boldValue: true,
+                          ltrValue: true,
+                        ),
+                        _PreviewRow(
+                          label: 'إجمالي المصروفات',
+                          value:
+                              '${MoneyInput.format(preview.expensesTotal)} ريال',
+                          stacked: stacked,
+                          boldValue: true,
+                          ltrValue: true,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: scheme.errorContainer,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.warning_amber_rounded,
+                            color: scheme.onErrorContainer,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              warningText,
+                              style: TextStyle(
+                                color: scheme.onErrorContainer,
+                                height: 1.5,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+              child: stacked
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _confirmButton(context, scheme),
+                        const SizedBox(height: 8),
+                        _cancelButton(context),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(child: _cancelButton(context)),
+                        const SizedBox(width: 8),
+                        Expanded(child: _confirmButton(context, scheme)),
+                      ],
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _cancelButton(BuildContext context) {
+    return SizedBox(
+      height: 48,
+      child: TextButton(
+        onPressed: () => Navigator.pop(context, false),
+        child: const Text('إلغاء'),
+      ),
+    );
+  }
+
+  Widget _confirmButton(BuildContext context, ColorScheme scheme) {
+    return SizedBox(
+      height: 48,
+      width: double.infinity,
+      child: ElevatedButton(
+        onPressed: () => Navigator.pop(context, true),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: scheme.error,
+          foregroundColor: scheme.onError,
+          minimumSize: const Size(48, 48),
+        ),
+        child: const Text('حفظ نسخة أمان ثم الاستعادة'),
+      ),
+    );
+  }
+}
+
+class _PreviewCard extends StatelessWidget {
+  const _PreviewCard({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.divider),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0) const SizedBox(height: 8),
+            children[i],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _PreviewRow extends StatelessWidget {
+  const _PreviewRow({
+    required this.label,
+    required this.value,
+    required this.stacked,
+    this.boldValue = false,
+    this.ltrValue = false,
+  });
+
+  final String label;
+  final String value;
+  final bool stacked;
+  final bool boldValue;
+  final bool ltrValue;
+
+  @override
+  Widget build(BuildContext context) {
+    final valueWidget = Text(
+      value,
+      style: TextStyle(
+        fontWeight: boldValue ? FontWeight.bold : FontWeight.w600,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    );
+    final isolatedValue = ltrValue
+        ? Directionality(textDirection: TextDirection.ltr, child: valueWidget)
+        : valueWidget;
+
+    if (stacked) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(label),
+          const SizedBox(height: 4),
+          isolatedValue,
+        ],
+      );
+    }
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: Text(label)),
+        const SizedBox(width: 12),
+        isolatedValue,
+      ],
     );
   }
 }

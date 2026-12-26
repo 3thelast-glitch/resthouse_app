@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
-import 'package:flutter/services.dart';
 
 import '../utils/responsive.dart';
 
@@ -9,6 +8,12 @@ import 'package:fl_chart/fl_chart.dart';
 
 import '../database_helper.dart';
 import '../services/financial_summary_service.dart';
+import '../utils/money_input.dart';
+import '../utils/phone_input.dart';
+import '../utils/phone_layout.dart';
+import '../widgets/money_amount_field.dart';
+import '../widgets/phone_field.dart';
+import 'deposit_settlement_page.dart';
 
 class UltimateDashboardPage extends StatefulWidget {
   const UltimateDashboardPage({super.key});
@@ -33,8 +38,14 @@ class DashboardActivity {
 
 class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
   final dbHelper = DatabaseHelper.instance;
-  double _totalRevenue = 0.0;
+  double _bookingsValue = 0.0;
+  double _received = 0.0;
+  double _refundsTotal = 0.0;
+  double _outstanding = 0.0;
   double _totalExpenses = 0.0;
+  double _netCash = 0.0;
+  double _heldDeposits = 0.0;
+  int _pendingDepositCount = 0;
   int _bookingsCount = 0;
   int _rentersCount = 0;
   int _activeBookingsCount = 0;
@@ -74,11 +85,16 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
     final bookings = await dbHelper.queryAllBookings();
     final expenses = await dbHelper.queryAllExpenses();
     final payments = await dbHelper.queryAllPayments();
+    final refunds = await dbHelper.queryAllRefunds();
+    final depositEvents = await dbHelper.queryAllDepositEvents();
     final renters = await dbHelper.queryAllRenters();
+    final pendingDeposits = await dbHelper.queryEndedBookingsWithPendingDeposit();
     final summary = FinancialSummaryService.calculate(
       bookings: bookings,
       expenses: expenses,
       payments: payments,
+      refunds: refunds,
+      depositEvents: depositEvents,
     );
 
     // حساب الحجوزات النشطة (التي تنتهي اليوم أو مستقبلاً)
@@ -92,7 +108,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
     }
 
     // تجميع الإحصائيات الشهرية للرسم البياني
-    final mRevenue = summary.monthlyRevenue;
+    final mRevenue = summary.monthlyNetReceived;
     final mExpenses = summary.monthlyExpenses;
 
     List<String> months = {...mRevenue.keys, ...mExpenses.keys}.toList()
@@ -136,8 +152,14 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
 
     if (!mounted) return;
     setState(() {
-      _totalRevenue = summary.bookingRevenue;
+      _bookingsValue = summary.bookingsValue;
+      _received = summary.netReceived;
+      _refundsTotal = summary.refundsTotal;
+      _outstanding = summary.outstandingBalance;
       _totalExpenses = summary.expenses;
+      _netCash = summary.netCash;
+      _heldDeposits = summary.heldDeposits;
+      _pendingDepositCount = pendingDeposits.length;
       _bookingsCount = bookings.length;
       _rentersCount = renters.length;
       _activeBookingsCount = activeCount;
@@ -145,7 +167,9 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
           bookings.isNotEmpty ||
           renters.isNotEmpty ||
           expenses.isNotEmpty ||
-          payments.isNotEmpty;
+          payments.isNotEmpty ||
+          refunds.isNotEmpty ||
+          depositEvents.isNotEmpty;
       _sortedMonths = months;
       _monthlyRevenue = mRevenue;
       _monthlyExpenses = mExpenses;
@@ -181,27 +205,9 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                   return null;
                 },
               ),
-              TextFormField(
+              PhoneField(
                 controller: phoneController,
-                keyboardType: TextInputType.phone,
-                textDirection: TextDirection.ltr,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(10),
-                ],
-                decoration: const InputDecoration(labelText: 'رقم الهاتف'),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'الرجاء إدخال رقم الهاتف';
-                  }
-                  if (value.trim().length < 10) {
-                    return 'رقم الهاتف يجب أن يتكون من 10 أرقام';
-                  }
-                  if (!value.trim().startsWith('05')) {
-                    return 'رقم الهاتف يجب أن يبدأ بـ 05';
-                  }
-                  return null;
-                },
+                labelText: 'رقم الهاتف',
               ),
             ],
           ),
@@ -216,10 +222,36 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
               if (!formKey.currentState!.validate()) {
                 return;
               }
+              applyPhoneFieldFormat(phoneController);
+              final parsedPhone = PhoneInput.parse(phoneController.text);
+              if (!parsedPhone.isValid) {
+                return;
+              }
+              final phone = parsedPhone.canonical!;
+              final existing = await dbHelper.queryAllRenters();
+              Map<String, dynamic>? duplicate;
+              for (final renter in existing) {
+                if (PhoneInput.sameNumber(renter['phone'], phone)) {
+                  duplicate = renter;
+                  break;
+                }
+              }
+              if (duplicate != null) {
+                if (!dialogContext.mounted) return;
+                ScaffoldMessenger.of(dialogContext).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'هذا الرقم مسجل باسم ${duplicate['full_name']}',
+                    ),
+                    backgroundColor: AppColors.errorText,
+                  ),
+                );
+                return;
+              }
               try {
                 await dbHelper.insertRenter({
                   'full_name': nameController.text.trim(),
-                  'phone': phoneController.text.trim(),
+                  'phone': phone,
                   'notes': '',
                   'rating': 5,
                   'rental_count': 0,
@@ -232,9 +264,12 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                 );
               } catch (e) {
                 if (!dialogContext.mounted) return;
+                final message = e is DuplicateRenterPhoneException
+                    ? e.message
+                    : 'هذا الرقم مسجل باسم مستأجر آخر';
                 ScaffoldMessenger.of(dialogContext).showSnackBar(
-                  const SnackBar(
-                    content: Text('خطأ: رقم الهاتف مسجل مسبقاً لمستأجر آخر!'),
+                  SnackBar(
+                    content: Text(message),
                     backgroundColor: AppColors.errorText,
                   ),
                 );
@@ -319,6 +354,8 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
     DateTime? endDate = DateTime.now();
     final priceController = TextEditingController();
     final securityDepositController = TextEditingController();
+    String? priceError;
+    String? depositError;
 
     showDialog(
       context: context,
@@ -340,7 +377,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                     return DropdownMenuItem<String>(
                       value: renter['phone'].toString(),
                       child: Text(
-                        '${renter['full_name']} (${renter['phone']})',
+                        '${renter['full_name']} (${PhoneInput.display(renter['phone'])})',
                       ),
                     );
                   }).toList(),
@@ -441,19 +478,18 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                   },
                   child: Text('النهاية: ${endDate.toString().split(' ')[0]}'),
                 ),
-                TextField(
+                MoneyAmountField(
                   controller: priceController,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'سعر الحجز (ر.س)',
-                  ),
+                  labelText: 'سعر الحجز (ر.س)',
+                  errorText: priceError,
                 ),
-                TextField(
+                MoneyAmountField(
                   controller: securityDepositController,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'قيمة التأمين (ر.س)',
-                  ),
+                  labelText: 'قيمة التأمين (ر.س)',
+                  helperText: 'التأمين يُرد للعميل بعد الخروج، وهو غير العربون',
+                  allowZero: true,
+                  required: false,
+                  errorText: depositError,
                 ),
               ],
             ),
@@ -465,13 +501,30 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
             ),
             ElevatedButton(
               onPressed: () async {
-                final price = double.tryParse(priceController.text) ?? 0.0;
-                final securityDeposit =
-                    double.tryParse(securityDepositController.text) ?? 0.0;
+                applyMoneyFieldFormat(priceController);
+                applyMoneyFieldFormat(
+                  securityDepositController,
+                  allowZero: true,
+                  required: false,
+                );
+                final priceParsed = MoneyInput.parse(priceController.text);
+                final depositParsed = MoneyInput.parse(
+                  securityDepositController.text,
+                  required: false,
+                  allowZero: true,
+                );
+                if (!priceParsed.isValid || !depositParsed.isValid) {
+                  setDialogState(() {
+                    priceError = priceParsed.error;
+                    depositError = depositParsed.error;
+                  });
+                  return;
+                }
+                final price = priceParsed.riyals!;
+                final securityDeposit = depositParsed.riyals ?? 0.0;
                 if (selectedPhone == null ||
                     startDate == null ||
-                    endDate == null ||
-                    price <= 0) {
+                    endDate == null) {
                   ScaffoldMessenger.of(dialogContext).showSnackBar(
                     const SnackBar(content: Text('الرجاء التحقق من المدخلات')),
                   );
@@ -546,10 +599,12 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
   void _showQuickAddExpense() {
     final descController = TextEditingController();
     final amountController = TextEditingController();
+    String? amountError;
 
     showDialog(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
         scrollable: true,
         title: const Text(
           'تسجيل مصروف سريع',
@@ -562,10 +617,10 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
               controller: descController,
               decoration: const InputDecoration(labelText: 'وصف المصروف'),
             ),
-            TextField(
+            MoneyAmountField(
               controller: amountController,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'المبلغ'),
+              labelText: 'المبلغ',
+              errorText: amountError,
             ),
           ],
         ),
@@ -577,7 +632,8 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
           ElevatedButton(
             onPressed: () async {
               final desc = descController.text.trim();
-              final amountText = amountController.text.trim();
+              applyMoneyFieldFormat(amountController);
+              final amountParsed = MoneyInput.parse(amountController.text);
 
               if (desc.isEmpty) {
                 ScaffoldMessenger.of(dialogContext).showSnackBar(
@@ -588,38 +644,11 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                 );
                 return;
               }
-              if (amountText.isEmpty) {
-                ScaffoldMessenger.of(dialogContext).showSnackBar(
-                  const SnackBar(
-                    content: Text('الرجاء إدخال مبلغ المصروف'),
-                    backgroundColor: AppColors.errorText,
-                  ),
-                );
+              if (!amountParsed.isValid) {
+                setDialogState(() => amountError = amountParsed.error);
                 return;
               }
-
-              final amount = double.tryParse(amountText);
-              if (amount == null) {
-                ScaffoldMessenger.of(dialogContext).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'الرجاء إدخال أرقام صالحة فقط في حقل المبلغ!',
-                    ),
-                    backgroundColor: AppColors.errorText,
-                  ),
-                );
-                return;
-              }
-
-              if (amount <= 0) {
-                ScaffoldMessenger.of(dialogContext).showSnackBar(
-                  const SnackBar(
-                    content: Text('المبلغ يجب أن يكون أكبر من الصفر'),
-                    backgroundColor: AppColors.errorText,
-                  ),
-                );
-                return;
-              }
+              final amount = amountParsed.riyals!;
 
               await dbHelper.insertExpense({
                 'description': desc,
@@ -640,6 +669,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
             child: const Text('حفظ'),
           ),
         ],
+        ),
       ),
     );
   }
@@ -667,7 +697,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
         ),
       );
     }
-    final netProfit = _totalRevenue - _totalExpenses;
+    // صافي النقد من المحرك المالي، ويشمل خصومات التأمين.
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -790,77 +820,28 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
               if (!_hasRecordedData)
                 _buildDashboardEmptyState()
               else ...[
-                // بطاقات الإحصائيات الفوقية الملونة
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildMetricCard(
-                        title: 'إجمالي الإيرادات',
-                        value: '${_totalRevenue.toStringAsFixed(0)} ر.س',
-                        icon: Icons.monetization_on,
-                        color: const Color(0xFF10B981),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _buildMetricCard(
-                        title: 'إجمالي المصاريف',
-                        value: '${_totalExpenses.toStringAsFixed(0)} ر.س',
-                        icon: Icons.payment,
-                        color: const Color(0xFFEF4444),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _buildMetricCard(
-                        title: 'صافي الأرباح',
-                        value: '${netProfit.toStringAsFixed(0)} ر.س',
-                        icon: Icons.account_balance_wallet,
-                        color: netProfit >= 0
-                            ? AppColors.primary
-                            : AppColors.errorText,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildMetricCard(
-                        title: 'عدد الحجوزات الكلي',
-                        value: '$_bookingsCount حجز',
-                        icon: Icons.calendar_month,
-                        color: Colors.indigo,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _buildMetricCard(
-                        title: 'الحجوزات النشطة حالياً',
-                        value: '$_activeBookingsCount حجز نشط',
-                        icon: Icons.timer,
-                        color: AppColors.warningText,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _buildMetricCard(
-                        title: 'العملاء المسجلين',
-                        value: '$_rentersCount مستأجر',
-                        icon: Icons.people,
-                        color: AppColors.secondaryText,
-                      ),
-                    ),
-                  ],
-                ),
+                _buildDashboardKpis(),
+                if (isPhoneLayout(context)) ...[
+                  const SizedBox(height: 12),
+                  _buildHeldDepositBanner(),
+                ],
                 const SizedBox(height: 24),
 
-                // القسم السفلي: الرسم البياني على اليمين والأنشطة الأخيرة على اليسار
-                Row(
+                // القسم السفلي: الرسم البياني ثم الأنشطة على الهاتف، وجنبًا إلى جنب على العرض الأوسع
+                if (isPhoneLayout(context))
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildDashboardChartCard(),
+                      const SizedBox(height: 16),
+                      _buildDashboardActivitiesCard(),
+                    ],
+                  )
+                else
+                  Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // الرسم البياني (الإيرادات والمصروفات شهرياً)
+                    // الرسم البياني (المقبوض والمصروفات شهرياً)
                     Expanded(
                       flex: 3,
                       child: Card(
@@ -875,7 +856,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'تقرير الأداء المالي (آخر 5 أشهر)',
+                                'المقبوض والمصروفات (آخر 5 أشهر)',
                                 style: TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 15.sp(context),
@@ -889,7 +870,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                                 children: [
                                   _buildLegendIndicator(
                                     const Color(0xFF10B981),
-                                    'الإيرادات',
+                                    'المقبوض',
                                   ),
                                   _buildLegendIndicator(
                                     const Color(0xFFEF4444),
@@ -981,6 +962,296 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
     );
   }
 
+  Widget _pairRow(Widget left, Widget right) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: left),
+        const SizedBox(width: 12),
+        Expanded(child: right),
+      ],
+    );
+  }
+
+  Widget _buildDashboardKpis() {
+    final netCard = _buildMetricCard(
+      title: 'الصافي بعد المصروفات',
+      value: MoneyInput.format(_netCash, fractionDigits: 0, withCurrency: true),
+      icon: Icons.account_balance_wallet,
+      color: _netCash >= 0 ? AppColors.primary : AppColors.errorText,
+    );
+    final receivedCard = _buildMetricCard(
+      title: 'المقبوض',
+      value: MoneyInput.format(_received, fractionDigits: 0, withCurrency: true),
+      icon: Icons.payments_outlined,
+      color: const Color(0xFF0F766E),
+    );
+    final outstandingCard = _buildMetricCard(
+      title: 'المتبقي على المستأجرين',
+      value: MoneyInput.format(
+        _outstanding,
+        fractionDigits: 0,
+        withCurrency: true,
+      ),
+      icon: Icons.pending_actions,
+      color: AppColors.warningText,
+    );
+    final bookingsValueCard = _buildMetricCard(
+      title: 'قيمة الحجوزات',
+      value: MoneyInput.format(
+        _bookingsValue,
+        fractionDigits: 0,
+        withCurrency: true,
+      ),
+      icon: Icons.monetization_on,
+      color: const Color(0xFF10B981),
+    );
+    final expensesCard = _buildMetricCard(
+      title: 'المصروفات',
+      value: MoneyInput.format(
+        _totalExpenses,
+        fractionDigits: 0,
+        withCurrency: true,
+      ),
+      icon: Icons.payment,
+      color: const Color(0xFFEF4444),
+    );
+    final refundsCard = _buildMetricCard(
+      title: 'المسترد',
+      value: MoneyInput.format(
+        _refundsTotal,
+        fractionDigits: 0,
+        withCurrency: true,
+      ),
+      icon: Icons.undo,
+      color: AppColors.errorText,
+    );
+    final countCards = [
+      _buildMetricCard(
+        title: 'عدد الحجوزات الكلي',
+        value: '$_bookingsCount حجز',
+        icon: Icons.calendar_month,
+        color: Colors.indigo,
+      ),
+      _buildMetricCard(
+        title: 'الحجوزات النشطة حالياً',
+        value: '$_activeBookingsCount حجز نشط',
+        icon: Icons.timer,
+        color: AppColors.warningText,
+      ),
+      _buildMetricCard(
+        title: 'العملاء المسجلين',
+        value: '$_rentersCount مستأجر',
+        icon: Icons.people,
+        color: AppColors.secondaryText,
+      ),
+    ];
+
+    if (isPhoneLayout(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          netCard,
+          const SizedBox(height: 12),
+          _pairRow(receivedCard, outstandingCard),
+          const SizedBox(height: 12),
+          _pairRow(bookingsValueCard, expensesCard),
+          const SizedBox(height: 12),
+          refundsCard,
+          const SizedBox(height: 12),
+          _pairRow(countCards[0], countCards[1]),
+          const SizedBox(height: 12),
+          countCards[2],
+        ],
+      );
+    }
+
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(child: netCard),
+            const SizedBox(width: 12),
+            Expanded(child: receivedCard),
+            const SizedBox(width: 12),
+            Expanded(child: outstandingCard),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(child: bookingsValueCard),
+            const SizedBox(width: 12),
+            Expanded(child: expensesCard),
+            const SizedBox(width: 12),
+            Expanded(child: refundsCard),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(child: countCards[0]),
+            const SizedBox(width: 12),
+            Expanded(child: countCards[1]),
+            const SizedBox(width: 12),
+            Expanded(child: countCards[2]),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildHeldDepositBanner() {
+    return Material(
+      color: AppColors.warningSurface,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () async {
+          await Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const DepositSettlementsPage(),
+            ),
+          );
+          if (!mounted) return;
+          await _loadDashboardData();
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(
+            children: [
+              const Icon(Icons.security_outlined, color: AppColors.warningText),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'أمانة • خارج الإيرادات',
+                      style: TextStyle(
+                        color: AppColors.warningText,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      'تأمينات العملاء لديك: ${MoneyInput.format(_heldDeposits, fractionDigits: 0, withCurrency: true)}',
+                      style: tabularAmountStyle(
+                        TextStyle(
+                          color: AppColors.text,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13.sp(context),
+                        ),
+                      ),
+                    ),
+                    if (_pendingDepositCount > 0)
+                      Text(
+                        'بانتظار التسوية: $_pendingDepositCount',
+                        style: TextStyle(
+                          color: AppColors.warningText,
+                          fontSize: 12.sp(context),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_left, color: AppColors.warningText),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDashboardChartCard() {
+    return Card(
+      color: Colors.white,
+      elevation: 1,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'المقبوض والمصروفات (آخر 5 أشهر)',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 15.sp(context),
+                color: AppColors.heading,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 16,
+              runSpacing: 4,
+              children: [
+                _buildLegendIndicator(const Color(0xFF10B981), 'المقبوض'),
+                _buildLegendIndicator(const Color(0xFFEF4444), 'المصروفات'),
+              ],
+            ),
+            const SizedBox(height: 24),
+            SizedBox(
+              height: 250,
+              child: BarChart(
+                BarChartData(
+                  barGroups: _buildBarChartGroups(),
+                  titlesData: FlTitlesData(
+                    topTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false),
+                    ),
+                    rightTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false),
+                    ),
+                    leftTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: true, reservedSize: 48),
+                    ),
+                    bottomTitles: AxisTitles(
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        getTitlesWidget: _getBottomTitlesWidget,
+                      ),
+                    ),
+                  ),
+                  borderData: FlBorderData(show: false),
+                  gridData: const FlGridData(
+                    show: true,
+                    drawVerticalLine: false,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDashboardActivitiesCard() {
+    return Card(
+      color: Colors.white,
+      elevation: 1,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'الأنشطة والعمليات الأخيرة',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 15.sp(context),
+                color: AppColors.heading,
+              ),
+            ),
+            const SizedBox(height: 16),
+            _buildActivitiesList(),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildDashboardEmptyState() {
     return Card(
       color: Colors.white,
@@ -1027,47 +1298,68 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
     required IconData icon,
     required Color color,
   }) {
+    final valueText = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: AlignmentDirectional.centerStart,
+      child: Text(
+        value,
+        style: tabularAmountStyle(
+          TextStyle(
+            fontSize: 15.sp(context),
+            fontWeight: FontWeight.bold,
+            color: AppColors.text,
+          ),
+        ),
+      ),
+    );
+    final titleText = Text(
+      title,
+      style: TextStyle(
+        color: AppColors.secondaryText,
+        fontSize: 11.sp(context),
+        fontWeight: FontWeight.bold,
+      ),
+    );
+    final iconAvatar = CircleAvatar(
+      backgroundColor: color.withValues(alpha: 0.1),
+      foregroundColor: color,
+      radius: 20,
+      child: Icon(icon, size: 20),
+    );
+
     return Card(
       color: Colors.white,
       elevation: 1,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
-        child: Row(
-          children: [
-            CircleAvatar(
-              backgroundColor: color.withValues(alpha: 0.1),
-              foregroundColor: color,
-              radius: 20,
-              child: Icon(icon, size: 20),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
+        child: isPhoneLayout(context)
+            ? Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      color: AppColors.secondaryText,
-                      fontSize: 11.sp(context),
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+                  iconAvatar,
+                  const SizedBox(height: 8),
+                  titleText,
                   const SizedBox(height: 4),
-                  Text(
-                    value,
-                    style: TextStyle(
-                      fontSize: 15.sp(context),
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.text,
+                  valueText,
+                ],
+              )
+            : Row(
+                children: [
+                  iconAvatar,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        titleText,
+                        const SizedBox(height: 4),
+                        valueText,
+                      ],
                     ),
                   ),
                 ],
               ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -1212,16 +1504,21 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
               ),
             ),
             const SizedBox(width: 8),
-            Text(
-              isBooking
-                  ? '+${act.amount.toStringAsFixed(0)}'
-                  : '-${act.amount.toStringAsFixed(0)}',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13.sp(context),
-                color: isBooking
-                    ? const Color(0xFF10B981)
-                    : const Color(0xFFEF4444),
+            Flexible(
+              child: Text(
+                isBooking
+                    ? '+${MoneyInput.format(act.amount, fractionDigits: 0)}'
+                    : '-${MoneyInput.format(act.amount, fractionDigits: 0)}',
+                textAlign: TextAlign.end,
+                style: tabularAmountStyle(
+                  TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13.sp(context),
+                    color: isBooking
+                        ? const Color(0xFF10B981)
+                        : const Color(0xFFEF4444),
+                  ),
+                ),
               ),
             ),
           ],

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
-import 'package:flutter/services.dart';
 
 import '../utils/responsive.dart';
 
@@ -10,7 +9,14 @@ import 'package:hijri/hijri_calendar.dart';
 
 import '../database_helper.dart';
 import '../services/booking_status_service.dart';
+import '../utils/money_input.dart';
+import '../utils/phone_input.dart';
+import '../utils/phone_layout.dart';
+import '../widgets/money_amount_field.dart';
+import '../widgets/overflow_safe_dialog_actions.dart';
+import '../widgets/phone_field.dart';
 import 'booking_payments_dialog.dart';
+import 'deposit_settlement_page.dart';
 
 String toArabicDigits(int number) {
   const arabicDigits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
@@ -45,6 +51,11 @@ String getArabicHijriMonthName(int hMonth) {
   return '';
 }
 
+String _duplicatePhoneMessage(Object error) {
+  if (error is DuplicateRenterPhoneException) return error.message;
+  return 'هذا الرقم مسجل باسم مستأجر آخر';
+}
+
 class BookingManagerPage extends StatefulWidget {
   const BookingManagerPage({super.key});
 
@@ -63,6 +74,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
   bool _showRentersTab = false;
   String _bookingFilter = 'active'; // 'active' or 'archived'
   String _searchQuery = '';
+  int _pendingDepositCount = 0;
 
   @override
   void initState() {
@@ -72,15 +84,23 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
   }
 
   Future<void> _loadData() async {
-    final bookings = await dbHelper.queryAllBookings();
-    final renters = await dbHelper.queryAllRenters();
-    if (!mounted) return;
-    setState(() {
-      _bookings = bookings;
-      _renters = renters;
-    });
-    // Feature 3: Check for ended bookings with pending deposits
-    _checkPendingDeposits();
+    try {
+      final bookings = await dbHelper.queryAllBookings();
+      if (!mounted) return;
+      final renters = await dbHelper.queryAllRenters();
+      if (!mounted) return;
+      final pendingDeposits = await dbHelper
+          .queryEndedBookingsWithPendingDeposit();
+      if (!mounted) return;
+      setState(() {
+        _bookings = bookings;
+        _renters = renters;
+        _pendingDepositCount = pendingDeposits.length;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      rethrow;
+    }
   }
 
   /// Formats a date showing both Gregorian and Hijri side-by-side
@@ -239,183 +259,14 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
     return null;
   }
 
-  /// Feature 3: Checks for ended bookings whose deposit is still pending
-  /// and shows sequential alert dialogs to the admin.
-  Future<void> _checkPendingDeposits() async {
-    final pendingBookings = await dbHelper
-        .queryEndedBookingsWithPendingDeposit();
-    if (pendingBookings.isEmpty || !mounted) return;
-
-    for (final booking in pendingBookings) {
-      if (!mounted) return;
-      final renter = _renters.firstWhere(
-        (r) => r['phone'] == booking['phone'],
-        orElse: () => {'full_name': 'مستأجر غير معروف'},
-      );
-      final depositAmount = booking['security_deposit'] ?? 0.0;
-      final renterName = renter['full_name'].toString();
-
-      await showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (dialogContext) => AlertDialog(
-          scrollable: true,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          backgroundColor: Colors.white,
-          titlePadding: const EdgeInsetsDirectional.fromSTEB(24, 24, 24, 0),
-          title: Column(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppColors.warningSurface,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.warningText, width: 2),
-                ),
-                child: const Icon(
-                  Icons.account_balance_wallet,
-                  color: AppColors.warningText,
-                  size: 32,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'انتهت فترة حجز $renterName',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 17.sp(context),
-                ),
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.selectedSurface,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.primary.withAlpha(51)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.security,
-                      color: AppColors.primary,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'قيمة التأمين: $depositAmount ر.س',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 15.sp(context),
-                        color: AppColors.primary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'من ${booking['start_date']} إلى ${booking['end_date']}',
-                style: TextStyle(
-                  color: AppColors.secondaryText,
-                  fontSize: 13.sp(context),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'هل تم إعادة مبلغ التأمين للعميل، أم تم خصمه؟',
-                style: TextStyle(
-                  fontSize: 14.sp(context),
-                  fontWeight: FontWeight.w500,
-                ),
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
-          actionsAlignment: MainAxisAlignment.center,
-          actionsPadding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 16),
-          actions: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ElevatedButton.icon(
-                  onPressed: () async {
-                    await dbHelper.updateDepositStatus(
-                      booking['id'],
-                      'returned',
-                    );
-                    if (!dialogContext.mounted) return;
-                    Navigator.pop(dialogContext);
-                  },
-                  icon: const Icon(Icons.check_circle_outline, size: 20),
-                  label: const Text('تم إرجاع التأمين'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.successText,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                ElevatedButton.icon(
-                  onPressed: () async {
-                    await dbHelper.updateDepositStatus(
-                      booking['id'],
-                      'deducted',
-                    );
-                    if (!dialogContext.mounted) return;
-                    Navigator.pop(dialogContext);
-                  },
-                  icon: const Icon(Icons.remove_circle_outline, size: 20),
-                  label: const Text('تم خصم التأمين'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.errorText,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: () => Navigator.pop(dialogContext),
-                  icon: const Icon(Icons.schedule, size: 20),
-                  label: const Text('تذكيرني لاحقاً'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.secondaryText,
-                    side: const BorderSide(color: AppColors.divider),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      );
-    }
-    // Reload data after handling deposits
-    if (mounted) {
-      final bookings = await dbHelper.queryAllBookings();
-      final renters = await dbHelper.queryAllRenters();
-      if (!mounted) return;
-      setState(() {
-        _bookings = bookings;
-        _renters = renters;
-      });
-    }
+  Future<void> _openDepositSettlements() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const DepositSettlementsPage(),
+      ),
+    );
+    if (!mounted) return;
+    await _loadData();
   }
 
   // الحصول على الحجوزات المتقاطعة مع يوم معين (start_date <= day <= end_date)
@@ -459,35 +310,22 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                 },
               ),
               const SizedBox(height: 8),
-              TextFormField(
+              PhoneField(
                 controller: phoneController,
-                keyboardType: TextInputType.phone,
-                textDirection: TextDirection.ltr,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(10),
-                ],
-                decoration: const InputDecoration(
-                  labelText: 'الهاتف (مهم جداً فريد)',
-                  icon: Icon(Icons.phone_outlined),
-                ),
+                labelText: 'الهاتف (مهم جداً فريد)',
+                icon: Icons.phone_outlined,
                 validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'الرجاء إدخال رقم الهاتف';
-                  }
-                  if (value.trim().length < 10) {
-                    return 'رقم الهاتف يجب أن يتكون من 10 أرقام';
-                  }
-                  if (!value.trim().startsWith('05')) {
-                    return 'رقم الهاتف يجب أن يبدأ بـ 05';
-                  }
-                  return null;
+                  final parsed = PhoneInput.parse(value);
+                  return parsed.isValid ? null : PhoneInput.invalidMessage;
                 },
               ),
             ],
           ),
         ),
+        actionsPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
         actions: [
+          overflowSafeDialogActions(
+            children: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
             child: const Text('إلغاء'),
@@ -499,7 +337,32 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
               }
 
               final name = nameController.text.trim();
-              final phone = phoneController.text.trim();
+              applyPhoneFieldFormat(phoneController);
+              final parsedPhone = PhoneInput.parse(phoneController.text);
+              if (!parsedPhone.isValid) {
+                return;
+              }
+              final phone = parsedPhone.canonical!;
+              final existing = await dbHelper.queryAllRenters();
+              Map<String, dynamic>? duplicate;
+              for (final renter in existing) {
+                if (PhoneInput.sameNumber(renter['phone'], phone)) {
+                  duplicate = renter;
+                  break;
+                }
+              }
+              if (duplicate != null) {
+                if (!dialogContext.mounted) return;
+                ScaffoldMessenger.of(dialogContext).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'هذا الرقم مسجل باسم ${duplicate['full_name']}',
+                    ),
+                    backgroundColor: AppColors.errorText,
+                  ),
+                );
+                return;
+              }
 
               try {
                 await dbHelper.insertRenter({
@@ -518,8 +381,8 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
               } catch (e) {
                 if (!dialogContext.mounted) return;
                 ScaffoldMessenger.of(dialogContext).showSnackBar(
-                  const SnackBar(
-                    content: Text('خطأ: رقم الهاتف مسجل مسبقاً لمستأجر آخر!'),
+                  SnackBar(
+                    content: Text(_duplicatePhoneMessage(e)),
                     backgroundColor: AppColors.errorText,
                   ),
                 );
@@ -531,6 +394,8 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
             ),
             child: const Text('إضافة'),
           ),
+            ],
+          ),
         ],
       ),
     );
@@ -538,7 +403,9 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
 
   void _showEditRenterDialog(Map<String, dynamic> renter) {
     final nameController = TextEditingController(text: renter['full_name']);
-    final phoneController = TextEditingController(text: renter['phone']);
+    final phoneController = TextEditingController(
+      text: PhoneInput.display(renter['phone']),
+    );
     final notesController = TextEditingController(text: renter['notes'] ?? '');
     final formKey = GlobalKey<FormState>();
 
@@ -569,29 +436,17 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                 },
               ),
               const SizedBox(height: 8),
-              TextFormField(
+              PhoneField(
                 controller: phoneController,
-                keyboardType: TextInputType.phone,
-                textDirection: TextDirection.ltr,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(10),
-                ],
-                decoration: const InputDecoration(
-                  labelText: 'رقم الهاتف',
-                  icon: Icon(Icons.phone_outlined),
-                ),
+                labelText: 'رقم الهاتف',
+                icon: Icons.phone_outlined,
+                storedPhone: renter['phone'],
                 validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'الرجاء إدخال رقم الهاتف';
+                  if (PhoneInput.isUnchangedFromStored(value, renter['phone'])) {
+                    return null;
                   }
-                  if (value.trim().length < 10) {
-                    return 'رقم الهاتف يجب أن يتكون من 10 أرقام';
-                  }
-                  if (!value.trim().startsWith('05')) {
-                    return 'رقم الهاتف يجب أن يبدأ بـ 05';
-                  }
-                  return null;
+                  final parsed = PhoneInput.parse(value);
+                  return parsed.isValid ? null : PhoneInput.invalidMessage;
                 },
               ),
               const SizedBox(height: 8),
@@ -605,7 +460,10 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
             ],
           ),
         ),
+        actionsPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
         actions: [
+          overflowSafeDialogActions(
+            children: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
             child: const Text('إلغاء'),
@@ -617,8 +475,46 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
               }
 
               final name = nameController.text.trim();
-              final phone = phoneController.text.trim();
+              final storedPhone = renter['phone']?.toString() ?? '';
+              final phoneUnchanged = PhoneInput.isUnchangedFromStored(
+                phoneController.text,
+                storedPhone,
+              );
+              late final String phone;
+              if (phoneUnchanged) {
+                phone = storedPhone;
+              } else {
+                applyPhoneFieldFormat(phoneController);
+                final parsedPhone = PhoneInput.parse(phoneController.text);
+                if (!parsedPhone.isValid) {
+                  return;
+                }
+                phone = parsedPhone.canonical!;
+              }
               final notes = notesController.text.trim();
+              final existing = await dbHelper.queryAllRenters();
+              Map<String, dynamic>? duplicate;
+              if (!phoneUnchanged) {
+                for (final other in existing) {
+                  if (other['phone'] != storedPhone &&
+                      PhoneInput.sameNumber(other['phone'], phone)) {
+                    duplicate = other;
+                    break;
+                  }
+                }
+              }
+              if (duplicate != null) {
+                if (!dialogContext.mounted) return;
+                ScaffoldMessenger.of(dialogContext).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'هذا الرقم مسجل باسم ${duplicate['full_name']}',
+                    ),
+                    backgroundColor: AppColors.errorText,
+                  ),
+                );
+                return;
+              }
 
               try {
                 await dbHelper.updateRenter({
@@ -627,7 +523,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                   'notes': notes,
                   'rating': renter['rating'] ?? 5,
                   'rental_count': renter['rental_count'] ?? 0,
-                }, oldPhone: renter['phone']);
+                }, oldPhone: storedPhone);
                 await _loadData();
                 if (!dialogContext.mounted) return;
                 Navigator.pop(dialogContext);
@@ -639,10 +535,8 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
               } catch (e) {
                 if (!dialogContext.mounted) return;
                 ScaffoldMessenger.of(dialogContext).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'خطأ: قد يكون الهاتف الجديد مستخدماً من عميل آخر',
-                    ),
+                  SnackBar(
+                    content: Text(_duplicatePhoneMessage(e)),
                     backgroundColor: AppColors.errorText,
                   ),
                 );
@@ -653,6 +547,8 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
               foregroundColor: Colors.white,
             ),
             child: const Text('حفظ التعديلات'),
+          ),
+            ],
           ),
         ],
       ),
@@ -691,7 +587,10 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
             fontWeight: FontWeight.w600,
           ),
         ),
+        actionsPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
         actions: [
+          overflowSafeDialogActions(
+            children: [
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx),
             style: ElevatedButton.styleFrom(
@@ -702,6 +601,8 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
               ),
             ),
             child: const Text('فهمت ذلك'),
+          ),
+            ],
           ),
         ],
       ),
@@ -715,6 +616,8 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
     DateTime? endDate = _selectedDay;
     final priceController = TextEditingController();
     final securityDepositController = TextEditingController();
+    String? priceError;
+    String? depositError;
 
     showDialog(
       context: context,
@@ -740,7 +643,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                     return DropdownMenuItem<String>(
                       value: renter['phone'].toString(),
                       child: Text(
-                        '${renter['full_name']} (${renter['phone']})',
+                        '${renter['full_name']} (${PhoneInput.display(renter['phone'])})',
                       ),
                     );
                   }).toList(),
@@ -872,38 +775,56 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                   ],
                 ),
                 const SizedBox(height: 16),
-                TextField(
+                MoneyAmountField(
                   controller: priceController,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'سعر الحجز الإجمالي (ر.س)',
-                    icon: Icon(Icons.attach_money),
-                  ),
+                  labelText: 'سعر الحجز الإجمالي (ر.س)',
+                  icon: Icons.attach_money,
+                  errorText: priceError,
                 ),
                 const SizedBox(height: 16),
-                TextFormField(
+                MoneyAmountField(
                   controller: securityDepositController,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'سعر التأمين (ر.س)',
-                    icon: Icon(Icons.security),
-                  ),
+                  labelText: 'سعر التأمين (ر.س)',
+                  helperText: 'التأمين يُرد للعميل بعد الخروج، وهو غير العربون',
+                  icon: Icons.security,
+                  allowZero: true,
+                  required: false,
+                  errorText: depositError,
                 ),
               ],
             ),
           ),
+          actionsPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
           actions: [
+            overflowSafeDialogActions(
+              children: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
               child: const Text('إلغاء'),
             ),
             ElevatedButton(
               onPressed: () async {
-                final price = double.tryParse(priceController.text) ?? 0.0;
-                final securityDeposit =
-                    double.tryParse(securityDepositController.text) ?? 0.0;
+                applyMoneyFieldFormat(priceController);
+                applyMoneyFieldFormat(
+                  securityDepositController,
+                  allowZero: true,
+                  required: false,
+                );
+                final priceParsed = MoneyInput.parse(priceController.text);
+                final depositParsed = MoneyInput.parse(
+                  securityDepositController.text,
+                  required: false,
+                  allowZero: true,
+                );
+                if (!priceParsed.isValid || !depositParsed.isValid) {
+                  setDialogState(() {
+                    priceError = priceParsed.error;
+                    depositError = depositParsed.error;
+                  });
+                  return;
+                }
+                final price = priceParsed.riyals!;
+                final securityDeposit = depositParsed.riyals ?? 0.0;
 
                 if (selectedPhone == null) {
                   ScaffoldMessenger.of(dialogContext).showSnackBar(
@@ -927,15 +848,6 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                   );
                   return;
                 }
-                if (price <= 0) {
-                  ScaffoldMessenger.of(dialogContext).showSnackBar(
-                    const SnackBar(
-                      content: Text('الرجاء إدخال سعر صحيح أكبر من الصفر'),
-                    ),
-                  );
-                  return;
-                }
-
                 // فحص تعارض المواعيد
                 final conflict = await dbHelper.hasBookingConflict(
                   startDate!.toString().split(' ')[0],
@@ -965,9 +877,12 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                   });
 
                   await _loadData();
-                  if (!dialogContext.mounted) return;
-                  Navigator.pop(dialogContext);
-                  ScaffoldMessenger.of(dialogContext).showSnackBar(
+                  if (!mounted) return;
+                  if (dialogContext.mounted) {
+                    Navigator.pop(dialogContext);
+                  }
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(content: Text('تم تسجيل الحجز بنجاح')),
                   );
                 } on StateError catch (error) {
@@ -996,6 +911,8 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
               ),
               child: const Text('حفظ الحجز'),
             ),
+              ],
+            ),
           ],
         ),
       ),
@@ -1006,11 +923,13 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
     DateTime? startDate = DateTime.tryParse(booking['start_date']);
     DateTime? endDate = DateTime.tryParse(booking['end_date']);
     final priceController = TextEditingController(
-      text: booking['total_price'].toString(),
+      text: MoneyInput.format(booking['total_price'] as num),
     );
     final securityDepositController = TextEditingController(
-      text: (booking['security_deposit'] ?? 0.0).toString(),
+      text: MoneyInput.format((booking['security_deposit'] as num?) ?? 0),
     );
+    String? priceError;
+    String? depositError;
     String selectedStatus = booking['status'] ?? 'confirmed';
 
     final renter = _renters.firstWhere(
@@ -1045,7 +964,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                     ),
                   ),
                   subtitle: Text(
-                    '${renter['full_name']} (${booking['phone']})',
+                    '${renter['full_name']} (${PhoneInput.display(booking['phone'])})',
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -1126,26 +1045,21 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                   ],
                 ),
                 const SizedBox(height: 16),
-                TextField(
+                MoneyAmountField(
                   controller: priceController,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'سعر الحجز الإجمالي (ر.س)',
-                    icon: Icon(Icons.attach_money),
-                  ),
+                  labelText: 'سعر الحجز الإجمالي (ر.س)',
+                  icon: Icons.attach_money,
+                  errorText: priceError,
                 ),
                 const SizedBox(height: 16),
-                TextField(
+                MoneyAmountField(
                   controller: securityDepositController,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'قيمة التأمين (ر.س)',
-                    icon: Icon(Icons.security),
-                  ),
+                  labelText: 'قيمة التأمين (ر.س)',
+                  helperText: 'التأمين يُرد للعميل بعد الخروج، وهو غير العربون',
+                  icon: Icons.security,
+                  allowZero: true,
+                  required: false,
+                  errorText: depositError,
                 ),
                 const SizedBox(height: 16),
                 DropdownButtonFormField<String>(
@@ -1170,16 +1084,37 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
               ],
             ),
           ),
+          actionsPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
           actions: [
+            overflowSafeDialogActions(
+              children: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
               child: const Text('إلغاء'),
             ),
             ElevatedButton(
               onPressed: () async {
-                final price = double.tryParse(priceController.text) ?? 0.0;
-                final securityDeposit =
-                    double.tryParse(securityDepositController.text) ?? 0.0;
+                applyMoneyFieldFormat(priceController);
+                applyMoneyFieldFormat(
+                  securityDepositController,
+                  allowZero: true,
+                  required: false,
+                );
+                final priceParsed = MoneyInput.parse(priceController.text);
+                final depositParsed = MoneyInput.parse(
+                  securityDepositController.text,
+                  required: false,
+                  allowZero: true,
+                );
+                if (!priceParsed.isValid || !depositParsed.isValid) {
+                  setDialogState(() {
+                    priceError = priceParsed.error;
+                    depositError = depositParsed.error;
+                  });
+                  return;
+                }
+                final price = priceParsed.riyals!;
+                final securityDeposit = depositParsed.riyals ?? 0.0;
 
                 if (startDate == null || endDate == null) {
                   ScaffoldMessenger.of(dialogContext).showSnackBar(
@@ -1197,15 +1132,6 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                   );
                   return;
                 }
-                if (price <= 0) {
-                  ScaffoldMessenger.of(dialogContext).showSnackBar(
-                    const SnackBar(
-                      content: Text('الرجاء إدخال سعر صحيح أكبر من الصفر'),
-                    ),
-                  );
-                  return;
-                }
-
                 // فحص تعارض المواعيد فقط للحجوزات المؤكدة
                 if (selectedStatus == 'confirmed') {
                   final conflict = await dbHelper.hasBookingConflict(
@@ -1272,6 +1198,8 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
               ),
               child: const Text('حفظ'),
             ),
+              ],
+            ),
           ],
         ),
       ),
@@ -1285,7 +1213,10 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
         scrollable: true,
         title: const Text('تأكيد الحذف'),
         content: const Text('هل تريد حذف هذا الحجز نهائياً من قاعدة البيانات؟'),
+        actionsPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
         actions: [
+          overflowSafeDialogActions(
+            children: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
             child: const Text('إلغاء'),
@@ -1315,6 +1246,8 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
               style: TextStyle(color: AppColors.errorText),
             ),
           ),
+            ],
+          ),
         ],
       ),
     );
@@ -1329,7 +1262,10 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
         content: const Text(
           'تحذير: سيؤدي حذف المستأجر إلى إزالة بياناته فقط. إذا كان لديه حجوزات مرتبطة فقد تظهر كـ "غير معروف". هل تريد الاستمرار؟',
         ),
+        actionsPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
         actions: [
+          overflowSafeDialogActions(
+            children: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
             child: const Text('إلغاء'),
@@ -1357,6 +1293,8 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
               'حذف المستأجر',
               style: TextStyle(color: AppColors.errorText),
             ),
+          ),
+            ],
           ),
         ],
       ),
@@ -1405,23 +1343,29 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
         margin: const EdgeInsets.all(3.0),
         alignment: Alignment.center,
         decoration: decoration,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              hijriDayStr,
-              style: TextStyle(
-                fontSize: 16.sp(context),
-                fontWeight: FontWeight.bold,
-                color: hijriColor,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                hijriDayStr,
+                style: TextStyle(
+                  fontSize: 16.sp(context),
+                  fontWeight: FontWeight.bold,
+                  color: hijriColor,
+                ),
               ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              gregorianDayStr,
-              style: TextStyle(fontSize: 10.sp(context), color: gregorianColor),
-            ),
-          ],
+              const SizedBox(height: 2),
+              Text(
+                gregorianDayStr,
+                style: TextStyle(
+                  fontSize: 10.sp(context),
+                  color: gregorianColor,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1443,25 +1387,190 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
     // vertical room instead of shrinking or clipping either date label.
     final calendarRowHeight = (76.0 * textScale).clamp(52.0, 160.0).toDouble();
     final calendarDowHeight = (36.0 * textScale).clamp(28.0, 76.0).toDouble();
+    final isCompact = isBookingsCompactLayout(context);
+
+    final directoryPanel = _buildDirectoryPanel(
+      activeBookingsCount: activeBookingsCount,
+      archivedBookingsCount: archivedBookingsCount,
+      hasDirectoryData: hasDirectoryData,
+      expandList: !isCompact,
+    );
+    final calendarPanel = _buildCalendarPanel(
+      calendarRowHeight: calendarRowHeight,
+      calendarDowHeight: calendarDowHeight,
+    );
+
+    if (isCompact) {
+      final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        resizeToAvoidBottomInset: true,
+        body: LayoutBuilder(
+          builder: (context, constraints) {
+            final columnWidth =
+                constraints.maxWidth < bookingsCompactMaxWidth
+                ? constraints.maxWidth
+                : bookingsCompactMaxWidth;
+            return Align(
+              alignment: Alignment.topCenter,
+              child: SizedBox(
+                key: const ValueKey('bookingsCompactColumn'),
+                width: columnWidth,
+                height: constraints.maxHeight,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: ListView(
+                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
+                        children: [
+                          calendarPanel,
+                          const SizedBox(height: 12),
+                          directoryPanel,
+                        ],
+                      ),
+                    ),
+                    if (!keyboardOpen)
+                      Material(
+                        color: AppColors.background,
+                        child: SafeArea(
+                          top: false,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                            child: _buildBookingActionButtons(),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      );
+    }
 
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: SizedBox(
-          width: MediaQuery.sizeOf(context).width < 900
-              ? 900
-              : MediaQuery.sizeOf(context).width,
+          width: MediaQuery.sizeOf(context).width,
           child: Row(
             children: [
               // القسم الأيمن (تيل/سليت) - قائمة البيانات الإجمالية (الحجوزات أو المستأجرين)
               Expanded(
                 flex: 2,
-                child: Container(
-                  color: Colors.white,
-                  padding: const EdgeInsets.all(12),
+                child: directoryPanel,
+              ),
+              const VerticalDivider(
+                width: 1,
+                thickness: 1,
+                color: AppColors.neutralSurface,
+              ),
+              Expanded(
+                flex: 3,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      _buildBookingActionButtons(),
+                      const SizedBox(height: 16),
+                      calendarPanel,
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBookingActionButtons() {
+    final isCompact = isBookingsCompactLayout(context);
+    final addBooking = ElevatedButton.icon(
+      key: const ValueKey('addBookingButton'),
+      onPressed: _showAddBookingDialog,
+      icon: const Icon(Icons.add, size: 20),
+      label: const Text(
+        'تسجيل حجز جديد',
+        textAlign: TextAlign.center,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+        minimumSize: const Size(48, 48),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+      ),
+    );
+    final addRenter = OutlinedButton.icon(
+      onPressed: _showAddRenterDialog,
+      icon: const Icon(Icons.person_add_outlined, size: 20),
+      label: const Text(
+        'مستأجر جديد',
+        textAlign: TextAlign.center,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: AppColors.primary,
+        side: const BorderSide(color: AppColors.primary),
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+      ),
+    );
+    if (isCompact) {
+      // Landscape and the 600-wide column can keep both actions on one row.
+      // Narrow portrait stays stacked so scale-2 labels still fit.
+      if (MediaQuery.sizeOf(context).width >= bookingsCompactMaxWidth) {
+        return Row(
+          children: [
+            Expanded(child: addBooking),
+            const SizedBox(width: 12),
+            Expanded(child: addRenter),
+          ],
+        );
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(width: double.infinity, child: addBooking),
+          const SizedBox(height: 8),
+          SizedBox(width: double.infinity, child: addRenter),
+        ],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(child: addBooking),
+        const SizedBox(width: 12),
+        Expanded(child: addRenter),
+      ],
+    );
+  }
+
+  Widget _buildDirectoryPanel({
+    required int activeBookingsCount,
+    required int archivedBookingsCount,
+    required bool hasDirectoryData,
+    required bool expandList,
+  }) {
+    final list = _showRentersTab ? _buildRentersList() : _buildBookingsList();
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        children: [
                       // أزرار التبديل
                       Container(
                         decoration: BoxDecoration(
@@ -1530,6 +1639,28 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                           ],
                         ),
                       ),
+                      if (_pendingDepositCount > 0) ...[
+                        const SizedBox(height: 8),
+                        Material(
+                          color: AppColors.warningSurface,
+                          borderRadius: BorderRadius.circular(10),
+                          child: ListTile(
+                            leading: Badge(
+                              label: Text('$_pendingDepositCount'),
+                              child: const Icon(
+                                Icons.security,
+                                color: AppColors.warningText,
+                              ),
+                            ),
+                            title: const Text('تسوية التأمينات'),
+                            subtitle: const Text(
+                              'تأمينات بانتظار التسوية',
+                            ),
+                            trailing: const Icon(Icons.chevron_left),
+                            onTap: _openDepositSettlements,
+                          ),
+                        ),
+                      ],
                       if (!_showRentersTab && _bookings.isNotEmpty) ...[
                         const SizedBox(height: 8),
                         Container(
@@ -1558,6 +1689,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                                     child: Text(
                                       'المؤكدة القادمة ($activeBookingsCount)',
                                       textAlign: TextAlign.center,
+                                      maxLines: 2,
                                       style: TextStyle(
                                         color: _bookingFilter == 'active'
                                             ? Colors.white
@@ -1587,6 +1719,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                                     child: Text(
                                       'السجل ($archivedBookingsCount)',
                                       textAlign: TextAlign.center,
+                                      maxLines: 2,
                                       style: TextStyle(
                                         color: _bookingFilter == 'archived'
                                             ? Colors.white
@@ -1631,75 +1764,26 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        Expanded(
-                          child: _showRentersTab
-                              ? _buildRentersList()
-                              : _buildBookingsList(),
-                        ),
-                      ] else
-                        Expanded(child: _buildDirectoryEmptyState()),
-                    ],
-                  ),
-                ),
-              ),
-              const VerticalDivider(
-                width: 1,
-                thickness: 1,
-                color: AppColors.neutralSurface,
-              ),
-              // القسم الأيسر - التقويم مع الحجوزات الخاصة باليوم المختار
-              Expanded(
-                flex: 3,
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: ElevatedButton.icon(
-                              onPressed: _showAddBookingDialog,
-                              icon: const Icon(Icons.add, size: 20),
-                              label: const Text('تسجيل حجز جديد'),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.primary,
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 14,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: _showAddRenterDialog,
-                              icon: const Icon(
-                                Icons.person_add_outlined,
-                                size: 20,
-                              ),
-                              label: const Text('مستأجر جديد'),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: AppColors.primary,
-                                side: const BorderSide(
-                                  color: AppColors.primary,
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 14,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
+                        if (expandList)
+                          Expanded(child: list)
+                        else
+                          list,
+                      ] else if (expandList)
+                        Expanded(child: _buildDirectoryEmptyState())
+                      else
+                        _buildDirectoryEmptyState(scrollable: false),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCalendarPanel({
+    required double calendarRowHeight,
+    required double calendarDowHeight,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
                       // حاوية التقويم
                       Card(
                         color: Colors.white,
@@ -1909,53 +1993,46 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                       ),
                       const SizedBox(height: 8),
                       _buildDayBookingsListAdaptive(),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+      ],
     );
   }
 
-  Widget _buildDirectoryEmptyState() {
-    return SingleChildScrollView(
+  Widget _buildDirectoryEmptyState({bool scrollable = true}) {
+    final content = Padding(
       padding: const EdgeInsets.all(24),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.people_outline,
-              size: 44,
-              color: AppColors.primary,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.people_outline,
+            size: 44,
+            color: AppColors.primary,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'لا توجد حجوزات أو مستأجرون بعد',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 15.sp(context),
+              color: AppColors.heading,
             ),
-            const SizedBox(height: 12),
-            Text(
-              'لا توجد حجوزات أو مستأجرون بعد',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 15.sp(context),
-                color: AppColors.heading,
-              ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'استخدم أزرار الإضافة لإدخال بياناتك. ستظهر القوائم هنا بعد حفظ أول مستأجر أو حجز.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: AppColors.secondaryText,
+              height: 1.45,
+              fontSize: 12.sp(context),
             ),
-            const SizedBox(height: 8),
-            Text(
-              'استخدم أزرار الإضافة لإدخال بياناتك. ستظهر القوائم هنا بعد حفظ أول مستأجر أو حجز.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: AppColors.secondaryText,
-                height: 1.45,
-                fontSize: 12.sp(context),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
+    if (!scrollable) return content;
+    return SingleChildScrollView(child: Center(child: content));
   }
 
   Future<void> _showPaymentActions(Map<String, dynamic> booking) async {
@@ -1975,6 +2052,16 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
               title: const Text('تسجيل دفعة'),
               onTap: () => Navigator.pop(sheetContext, 'add'),
             ),
+            ListTile(
+              leading: const Icon(Icons.replay),
+              title: const Text('تسجيل استرداد'),
+              onTap: () => Navigator.pop(sheetContext, 'refund'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.security),
+              title: const Text('سجل التأمين'),
+              onTap: () => Navigator.pop(sheetContext, 'deposit'),
+            ),
           ],
         ),
       ),
@@ -1982,12 +2069,29 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
     if (!mounted) return;
     if (action == 'add') {
       await _showAddPaymentDialog(booking);
-    } else if (action == 'history') {
+    } else if (action == 'history' || action == 'refund') {
       await showDialog<void>(
         context: context,
         builder: (_) => BookingPaymentsDialog(bookingId: booking['id'] as int),
       );
+      if (!mounted) return;
+      await _loadData();
+    } else if (action == 'deposit') {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              DepositLedgerPage(bookingId: booking['id'] as int),
+        ),
+      );
+      if (!mounted) return;
+      await _loadData();
     }
+  }
+
+  String _isoDate(DateTime date) {
+    return '${date.year.toString().padLeft(4, '0')}-'
+        '${date.month.toString().padLeft(2, '0')}-'
+        '${date.day.toString().padLeft(2, '0')}';
   }
 
   Future<void> _showAddPaymentDialog(Map<String, dynamic> booking) async {
@@ -1997,6 +2101,8 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
     final amountController = TextEditingController();
     final noteController = TextEditingController();
     String method = 'cash';
+    DateTime paidAt = DateTime.now();
+    String? amountError;
 
     await showDialog<void>(
       context: context,
@@ -2010,25 +2116,21 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'إجمالي الحجز: ${summary['total']!.toStringAsFixed(2)} ر.س',
+                  'إجمالي الحجز: ${MoneyInput.format(summary['total']!, withCurrency: true)}',
                 ),
-                Text('المسدد: ${summary['paid']!.toStringAsFixed(2)} ر.س'),
+                Text('المسدد: ${MoneyInput.format(summary['paid']!, withCurrency: true)}'),
                 Text(
-                  'المتبقي: ${summary['remaining']!.toStringAsFixed(2)} ر.س',
+                  'المتبقي: ${MoneyInput.format(summary['remaining']!, withCurrency: true)}',
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     color: AppColors.primary,
                   ),
                 ),
                 const SizedBox(height: 12),
-                TextField(
+                MoneyAmountField(
                   controller: amountController,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'قيمة الدفعة (ر.س)',
-                  ),
+                  labelText: 'قيمة الدفعة (ر.س)',
+                  errorText: amountError,
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
@@ -2046,6 +2148,29 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                       setDialogState(() => method = value ?? 'cash'),
                 ),
                 const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final today = DateTime.now();
+                    final todayDate = DateTime(
+                      today.year,
+                      today.month,
+                      today.day,
+                    );
+                    final date = await showDatePicker(
+                      context: dialogContext,
+                      initialDate: paidAt.isAfter(todayDate) ? todayDate : paidAt,
+                      firstDate: DateTime(2020),
+                      lastDate: todayDate,
+                    );
+                    if (!dialogContext.mounted) return;
+                    if (date != null) {
+                      setDialogState(() => paidAt = date);
+                    }
+                  },
+                  icon: const Icon(Icons.calendar_today, size: 18),
+                  label: Text('تاريخ الدفعة: ${_isoDate(paidAt)}'),
+                ),
+                const SizedBox(height: 8),
                 TextField(
                   controller: noteController,
                   maxLines: 2,
@@ -2056,18 +2181,34 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
               ],
             ),
           ),
+          actionsPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
           actions: [
+            overflowSafeDialogActions(
+              children: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
               child: const Text('إلغاء'),
             ),
             ElevatedButton(
               onPressed: () async {
-                final amount = double.tryParse(amountController.text.trim());
-                if (amount == null || amount <= 0) {
+                applyMoneyFieldFormat(amountController);
+                final amountParsed = MoneyInput.parse(amountController.text);
+                if (!amountParsed.isValid) {
+                  setDialogState(() => amountError = amountParsed.error);
+                  return;
+                }
+                final amount = amountParsed.riyals!;
+                final today = DateTime.now();
+                final todayDate = DateTime(today.year, today.month, today.day);
+                final paidDate = DateTime(
+                  paidAt.year,
+                  paidAt.month,
+                  paidAt.day,
+                );
+                if (paidDate.isAfter(todayDate)) {
                   ScaffoldMessenger.of(dialogContext).showSnackBar(
                     const SnackBar(
-                      content: Text('أدخل قيمة دفعة صحيحة.'),
+                      content: Text('لا يمكن تسجيل دفعة بتاريخ مستقبلي.'),
                       backgroundColor: AppColors.errorText,
                     ),
                   );
@@ -2077,15 +2218,14 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                   await dbHelper.insertPayment({
                     'booking_id': bookingId,
                     'amount': amount,
-                    'paid_at': DateTime.now()
-                        .toIso8601String()
-                        .split('T')
-                        .first,
+                    'paid_at': _isoDate(paidAt),
                     'method': method,
                     'note': noteController.text.trim(),
                   });
                   if (!dialogContext.mounted) return;
                   Navigator.pop(dialogContext);
+                  if (!mounted) return;
+                  await _loadData();
                   if (!mounted) return;
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(content: Text('تم تسجيل الدفعة بنجاح.')),
@@ -2111,6 +2251,8 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                 }
               },
               child: const Text('حفظ الدفعة'),
+            ),
+              ],
             ),
           ],
         ),
@@ -2142,7 +2284,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
       );
       final matchesSearch =
           normalizedQuery.isEmpty ||
-          b['phone'].toString().contains(normalizedQuery) ||
+          PhoneInput.matchesQuery(b['phone'], _searchQuery) ||
           renter['full_name'].toString().toLowerCase().contains(
             normalizedQuery,
           );
@@ -2152,14 +2294,17 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
     }).toList();
 
     if (filtered.isEmpty) {
-      return Center(
+      final empty = Padding(
+        padding: const EdgeInsets.all(16),
         child: Text(
           _bookingFilter == 'archived'
               ? 'لا توجد حجوزات مؤرشفة'
               : 'لا توجد حجوزات نشطة حالياً',
+          textAlign: TextAlign.center,
           style: const TextStyle(color: AppColors.secondaryText),
         ),
       );
+      return isBookingsCompactLayout(context) ? empty : Center(child: empty);
     }
 
     final sorted = List<Map<String, dynamic>>.from(filtered)
@@ -2168,7 +2313,10 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
             b['start_date'].toString().compareTo(a['start_date'].toString()),
       );
 
+    final isCompact = isBookingsCompactLayout(context);
     return ListView.builder(
+      shrinkWrap: isCompact,
+      physics: isCompact ? const NeverScrollableScrollPhysics() : null,
       itemCount: sorted.length,
       itemBuilder: (context, index) {
         final booking = sorted[index];
@@ -2176,6 +2324,10 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
           (r) => r['phone'] == booking['phone'],
           orElse: () => {'full_name': 'مستأجر غير معروف'},
         );
+
+        if (isCompact) {
+          return _buildPhoneBookingCard(booking, renter);
+        }
 
         final cardContent = Card(
           elevation: 0,
@@ -2294,16 +2446,16 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               Text(
-                                'الإجمالي: ${summary['total']!.toStringAsFixed(2)} ر.س',
+                                'الإجمالي: ${MoneyInput.format(summary['total']!, withCurrency: true)}',
                                 style: Theme.of(context).textTheme.labelMedium,
                               ),
                               Text(
-                                'المسدد: ${summary['paid']!.toStringAsFixed(2)} ر.س',
+                                'المسدد: ${MoneyInput.format(summary['paid']!, withCurrency: true)}',
                                 style: Theme.of(context).textTheme.labelMedium
                                     ?.copyWith(color: AppColors.successText),
                               ),
                               Text(
-                                'المتبقي: ${remaining.toStringAsFixed(2)} ر.س',
+                                'المتبقي: ${MoneyInput.format(remaining, withCurrency: true)}',
                                 style: Theme.of(context).textTheme.labelMedium
                                     ?.copyWith(
                                       color: remaining > 0
@@ -2316,9 +2468,10 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                         },
                       ),
                       const SizedBox(height: 8),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        mainAxisSize: MainAxisSize.min,
+                      Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: 12,
+                        runSpacing: 4,
                         children: [
                           IconButton(
                             icon: const Icon(
@@ -2334,7 +2487,6 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                               minHeight: 48,
                             ),
                           ),
-                          const SizedBox(width: 12),
                           IconButton(
                             icon: const Icon(
                               Icons.edit_outlined,
@@ -2348,7 +2500,6 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                               minHeight: 48,
                             ),
                           ),
-                          const SizedBox(width: 12),
                           IconButton(
                             icon: const Icon(
                               Icons.delete_outline,
@@ -2381,10 +2532,174 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
     );
   }
 
+  Widget _buildPhoneBookingCard(
+    Map<String, dynamic> booking,
+    Map<String, dynamic> renter,
+  ) {
+    final amountStyle = tabularAmountStyle(
+      Theme.of(context).textTheme.labelMedium,
+    );
+    return Card(
+      elevation: 0,
+      color: AppColors.background,
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'استراحة نوره',
+              style: TextStyle(
+                color: AppColors.secondaryText,
+                fontSize: 12.sp(context),
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              renter['full_name'].toString(),
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 15.sp(context),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              PhoneInput.display(booking['phone']),
+              style: tabularAmountStyle(
+                TextStyle(
+                  color: AppColors.primary,
+                  fontSize: 13.sp(context),
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'من: ${_formatHijriDateOnlyArabic(booking['start_date'])}',
+              style: TextStyle(
+                fontSize: 13.sp(context),
+                fontWeight: FontWeight.bold,
+                color: AppColors.secondaryText,
+              ),
+            ),
+            Text(
+              'إلى: ${_formatHijriDateOnlyArabic(booking['end_date'])}',
+              style: TextStyle(
+                fontSize: 13.sp(context),
+                fontWeight: FontWeight.bold,
+                color: AppColors.secondaryText,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: _bookingStatusBadge(booking['status']?.toString()),
+            ),
+            const SizedBox(height: 8),
+            FutureBuilder<Map<String, double>>(
+              future: dbHelper.queryPaymentSummary(booking['id'] as int),
+              builder: (context, snapshot) {
+                if (!snapshot.hasData) {
+                  return const SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  );
+                }
+                final summary = snapshot.data!;
+                final remaining = summary['remaining']!;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'الإجمالي: ${MoneyInput.format(summary['total']!, withCurrency: true)}',
+                      style: amountStyle,
+                    ),
+                    Text(
+                      'المسدد: ${MoneyInput.format(summary['paid']!, withCurrency: true)}',
+                      style: amountStyle.copyWith(color: AppColors.successText),
+                    ),
+                    Text(
+                      'المتبقي: ${MoneyInput.format(remaining, withCurrency: true)}',
+                      style: amountStyle.copyWith(
+                        color: remaining > 0
+                            ? AppColors.warningText
+                            : AppColors.successText,
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                IconButton(
+                  icon: const Icon(
+                    Icons.payments_outlined,
+                    color: AppColors.primary,
+                    size: 18,
+                  ),
+                  tooltip: 'الدفعات',
+                  onPressed: () => _showPaymentActions(booking),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(
+                    Icons.edit_outlined,
+                    color: AppColors.primaryPressed,
+                    size: 18,
+                  ),
+                  onPressed: () => _showEditBookingDialog(booking),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(
+                    Icons.delete_outline,
+                    color: AppColors.errorText,
+                    size: 18,
+                  ),
+                  onPressed: () => _confirmDeleteBooking(booking['id']),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   // بناء قائمة المستأجرين العامة (مرتبة حسب الأكثر نشاطاً)
   Widget _buildRentersList() {
     if (_renters.isEmpty) {
-      return const Center(child: Text('لا توجد مستأجرين مسجلين بعد'));
+      const empty = Padding(
+        padding: EdgeInsets.all(16),
+        child: Text(
+          'لا توجد مستأجرين مسجلين بعد',
+          textAlign: TextAlign.center,
+        ),
+      );
+      return isBookingsCompactLayout(context)
+          ? empty
+          : const Center(child: empty);
     }
     final normalizedQuery = _searchQuery.trim().toLowerCase();
     final matchingRenters = _renters.where((renter) {
@@ -2392,7 +2707,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
           renter['full_name'].toString().toLowerCase().contains(
             normalizedQuery,
           ) ||
-          renter['phone'].toString().contains(normalizedQuery);
+          PhoneInput.matchesQuery(renter['phone'], _searchQuery);
     }).toList();
     final sorted = List<Map<String, dynamic>>.from(matchingRenters)
       ..sort((a, b) {
@@ -2400,7 +2715,10 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
         final countB = (b['rental_count'] as num?)?.toInt() ?? 0;
         return countB.compareTo(countA);
       });
+    final isCompact = isBookingsCompactLayout(context);
     return ListView.builder(
+      shrinkWrap: isCompact,
+      physics: isCompact ? const NeverScrollableScrollPhysics() : null,
       itemCount: sorted.length,
       itemBuilder: (context, index) {
         final renter = sorted[index];
@@ -2417,7 +2735,10 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
               foregroundColor: Color(0xFF0284C7),
               child: Icon(Icons.person, size: 18),
             ),
-            title: Row(
+            title: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 6,
+              runSpacing: 4,
               children: [
                 Text(
                   renter['full_name'].toString(),
@@ -2426,7 +2747,6 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                     fontSize: 13.sp(context),
                   ),
                 ),
-                const SizedBox(width: 8),
                 if (renter['notes'] != null &&
                     renter['notes'].toString().trim().isNotEmpty)
                   const Tooltip(
@@ -2437,7 +2757,6 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                       size: 16,
                     ),
                   ),
-                const SizedBox(width: 4),
                 if ((renter['rating'] != null &&
                         (renter['rating'] as num) >= 4) ||
                     (renter['rental_count'] != null &&
@@ -2453,7 +2772,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
               ],
             ),
             subtitle: Text(
-              'هاتف: ${renter['phone']}\nمرات التأجير: ${renter['rental_count'] ?? 0}',
+              'هاتف: ${PhoneInput.display(renter['phone'])}\nمرات التأجير: ${renter['rental_count'] ?? 0}',
               style: TextStyle(fontSize: 11.sp(context)),
             ),
             trailing: Row(
@@ -2497,17 +2816,17 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
   Widget _buildDayBookingsListAdaptive() {
     if (_selectedDay == null) {
       return Container(
+        width: double.infinity,
         padding: const EdgeInsets.all(24),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: AppColors.divider),
         ),
-        child: const Center(
-          child: Text(
-            'يرجى تحديد يوم من التقويم',
-            style: TextStyle(color: AppColors.secondaryText),
-          ),
+        child: const Text(
+          'يرجى تحديد يوم من التقويم',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: AppColors.secondaryText),
         ),
       );
     }
@@ -2520,17 +2839,17 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
 
     if (bookingsOnDay.isEmpty) {
       return Container(
+        width: double.infinity,
         padding: const EdgeInsets.all(24),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: AppColors.divider),
         ),
-        child: const Center(
-          child: Text(
-            'لا توجد حجوزات في هذا اليوم',
-            style: TextStyle(color: AppColors.secondaryText),
-          ),
+        child: const Text(
+          'لا توجد حجوزات في هذا اليوم',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: AppColors.secondaryText),
         ),
       );
     }
@@ -2563,10 +2882,14 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 4,
                 children: [
                   Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       const CircleAvatar(
                         backgroundColor: AppColors.primary,
@@ -2607,7 +2930,8 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                       ),
                     ],
                   ),
-                  Row(
+                  Wrap(
+                    spacing: 4,
                     children: [
                       IconButton(
                         icon: const Icon(
@@ -2622,7 +2946,6 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                           minHeight: 48,
                         ),
                       ),
-                      const SizedBox(width: 12),
                       IconButton(
                         icon: const Icon(
                           Icons.delete_outline,
@@ -2641,6 +2964,140 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                 ],
               ),
               const Divider(height: 24),
+              if (isBookingsCompactLayout(context)) ...[
+                Text(
+                  'اسم المستأجر:',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16.sp(context),
+                    color: AppColors.fieldBorder,
+                  ),
+                ),
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  children: [
+                    Text(
+                      renter['full_name'].toString(),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 18.sp(context),
+                        color: AppColors.heading,
+                      ),
+                    ),
+                    if (renter['notes'] != null &&
+                        renter['notes'].toString().trim().isNotEmpty)
+                      const Tooltip(
+                        message: 'توجد ملاحظات على العميل',
+                        child: Icon(
+                          Icons.warning_amber_rounded,
+                          color: AppColors.errorText,
+                          size: 20,
+                        ),
+                      ),
+                    if ((renter['rating'] != null &&
+                            (renter['rating'] as num) >= 4) ||
+                        (renter['rental_count'] != null &&
+                            (renter['rental_count'] as num) >= 3))
+                      const Tooltip(
+                        message: 'عميل مميز وموثوق',
+                        child: Icon(
+                          Icons.verified,
+                          color: AppColors.successText,
+                          size: 20,
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'رقم التواصل:',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16.sp(context),
+                    color: AppColors.fieldBorder,
+                  ),
+                ),
+                Text(
+                  PhoneInput.display(booking['phone']),
+                  style: tabularAmountStyle(
+                    TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18.sp(context),
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'فترة الحجز:',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16.sp(context),
+                    color: AppColors.fieldBorder,
+                  ),
+                ),
+                Text(
+                  'من: ${_formatDateString(booking['start_date'])}',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15.sp(context),
+                    color: AppColors.secondaryText,
+                  ),
+                ),
+                Text(
+                  'إلى: ${_formatDateString(booking['end_date'])}',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15.sp(context),
+                    color: AppColors.secondaryText,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'قيمة الحجز:',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16.sp(context),
+                    color: AppColors.fieldBorder,
+                  ),
+                ),
+                Text(
+                  MoneyInput.format(
+                    (booking['total_price'] as num?) ?? 0,
+                    withCurrency: true,
+                  ),
+                  style: tabularAmountStyle(
+                    TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18.sp(context),
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'قيمة التأمين:',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16.sp(context),
+                    color: AppColors.fieldBorder,
+                  ),
+                ),
+                Text(
+                  MoneyInput.format(
+                    (booking['security_deposit'] as num?) ?? 0,
+                    withCurrency: true,
+                  ),
+                  style: tabularAmountStyle(
+                    TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18.sp(context),
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ),
+              ] else ...[
               Row(
                 children: [
                   Text(
@@ -2697,12 +3154,15 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                       color: AppColors.fieldBorder,
                     ),
                   ),
-                  Text(
-                    booking['phone'].toString(),
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 18.sp(context),
-                      color: AppColors.primary,
+                  Flexible(
+                    child: Text(
+                      PhoneInput.display(booking['phone']),
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 18.sp(context),
+                        color: AppColors.primary,
+                      ),
                     ),
                   ),
                 ],
@@ -2755,12 +3215,18 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                       color: AppColors.fieldBorder,
                     ),
                   ),
-                  Text(
-                    '${booking['total_price']} ر.س',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 18.sp(context),
-                      color: AppColors.primary,
+                  Flexible(
+                    child: Text(
+                      MoneyInput.format(
+                        (booking['total_price'] as num?) ?? 0,
+                        withCurrency: true,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 18.sp(context),
+                        color: AppColors.primary,
+                      ),
                     ),
                   ),
                 ],
@@ -2776,16 +3242,23 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                       color: AppColors.fieldBorder,
                     ),
                   ),
-                  Text(
-                    '${booking['security_deposit'] ?? 0.0} ر.س',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 18.sp(context),
-                      color: AppColors.primary,
+                  Flexible(
+                    child: Text(
+                      MoneyInput.format(
+                        (booking['security_deposit'] as num?) ?? 0,
+                        withCurrency: true,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 18.sp(context),
+                        color: AppColors.primary,
+                      ),
                     ),
                   ),
                 ],
               ),
+              ],
             ],
           ),
         );
@@ -2970,7 +3443,10 @@ class _HijriDatePickerDialogState extends State<HijriDatePickerDialog> {
           ],
         ),
       ),
+      actionsPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       actions: [
+        overflowSafeDialogActions(
+          children: [
         TextButton(
           onPressed: () => Navigator.pop(context, null),
           child: const Text(
@@ -2995,6 +3471,8 @@ class _HijriDatePickerDialogState extends State<HijriDatePickerDialog> {
             ),
           ),
           child: const Text('تأكيد'),
+        ),
+          ],
         ),
       ],
     );
