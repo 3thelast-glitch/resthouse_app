@@ -25,6 +25,8 @@ class OperationsTaskService {
   static List<OperationsTask> calculate({
     required Iterable<Map<String, dynamic>> bookings,
     required Iterable<Map<String, dynamic>> payments,
+    Iterable<Map<String, dynamic>> refunds = const [],
+    Iterable<Map<String, dynamic>> depositEvents = const [],
     DateTime? now,
   }) {
     final referenceDate = now ?? DateTime.now();
@@ -40,18 +42,31 @@ class OperationsTaskService {
           (paymentsByBooking[bookingId] ?? 0) +
           Money.toMinor((payment['amount'] as num?) ?? 0);
     }
+    final refundsByBooking = <int, int>{};
+    for (final refund in refunds) {
+      final bookingId = refund['booking_id'];
+      if (bookingId is! int) continue;
+      refundsByBooking[bookingId] =
+          (refundsByBooking[bookingId] ?? 0) +
+          Money.toMinor((refund['amount'] as num?) ?? 0);
+    }
 
     final tasks = <OperationsTask>[];
     for (final booking in bookings) {
-      if (booking['status'] != DatabaseHelper.statusConfirmed) continue;
+      if (booking['status'] == DatabaseHelper.statusCancelled) continue;
       final bookingId = booking['id'];
       if (bookingId is! int) continue;
       final total = Money.toMinor((booking['total_price'] as num?) ?? 0);
-      final paid = paymentsByBooking[bookingId] ?? 0;
+      final paid =
+          (paymentsByBooking[bookingId] ?? 0) -
+          (refundsByBooking[bookingId] ?? 0);
       final remaining = total - paid;
       final endDate = booking['end_date']?.toString() ?? '';
       final startDate = booking['start_date']?.toString() ?? '';
-      final deposit = (booking['security_deposit'] as num?)?.toDouble() ?? 0;
+      final deposit = _heldDeposit(
+        booking,
+        depositEvents,
+      );
 
       if (remaining > 0) {
         tasks.add(
@@ -64,9 +79,9 @@ class OperationsTaskService {
           ),
         );
       }
-      if (endDate.compareTo(today) < 0 &&
-          deposit > 0 &&
-          booking['deposit_status'] == DatabaseHelper.depositPending) {
+      if (booking['status'] == DatabaseHelper.statusConfirmed &&
+          endDate.compareTo(today) < 0 &&
+          deposit > 0) {
         tasks.add(
           OperationsTask(
             id: 'deposit-$bookingId',
@@ -77,7 +92,8 @@ class OperationsTaskService {
           ),
         );
       }
-      if (startDate == today) {
+      if (booking['status'] == DatabaseHelper.statusConfirmed &&
+          startDate == today) {
         tasks.add(
           OperationsTask(
             id: 'arrival-$bookingId',
@@ -95,5 +111,36 @@ class OperationsTaskService {
 
   static String _dateKey(DateTime date) {
     return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+  }
+
+  static double _heldDeposit(
+    Map<String, dynamic> booking,
+    Iterable<Map<String, dynamic>> depositEvents,
+  ) {
+    final bookingId = booking['id'];
+    final events = depositEvents
+        .where(
+          (event) =>
+              event['booking_id'] == bookingId && (event['voided'] ?? 0) != 1,
+        )
+        .toList();
+    if (events.isEmpty) {
+      if (booking['deposit_status'] != DatabaseHelper.depositPending) {
+        return 0;
+      }
+      return (booking['security_deposit'] as num?)?.toDouble() ?? 0;
+    }
+    var collected = 0;
+    var settled = 0;
+    for (final event in events) {
+      final minor = Money.toMinor((event['amount'] as num?) ?? 0);
+      if (event['type'] == DatabaseHelper.depositCollected) {
+        collected += minor;
+      } else {
+        settled += minor;
+      }
+    }
+    final held = collected - settled;
+    return Money.fromMinor(held > 0 ? held : 0);
   }
 }
