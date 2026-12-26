@@ -43,6 +43,19 @@ void main() {
   Map<String, dynamic> clone(Map<String, dynamic> value) =>
       jsonDecode(jsonEncode(value)) as Map<String, dynamic>;
 
+  Map<String, dynamic> withoutBackupCreated(Map<String, dynamic> backup) {
+    final copy = clone(backup);
+    final data = copy['data'] as Map<String, dynamic>;
+    final audit = data['audit_events'];
+    if (audit is List) {
+      data['audit_events'] = [
+        for (final row in audit)
+          if (row is! Map || row['action'] != 'backup_created') row,
+      ];
+    }
+    return copy;
+  }
+
   test('partial deduction and refund of remainder settle the held deposit', () async {
     await helper.insertDepositEvent({
       'booking_id': bookingId,
@@ -321,14 +334,14 @@ void main() {
   });
 
   test('restore rejects invalid deposit events before mutating live data', () async {
-    final original = clone(await helper.exportBackupData());
+    final original = withoutBackupCreated(await helper.exportBackupData());
     Future<void> expectRejected(Map<String, dynamic> backup) async {
       await expectLater(
         helper.restoreBackupData(backup),
         throwsA(isA<FormatException>()),
       );
       expect(
-        (await helper.exportBackupData())['data'],
+        withoutBackupCreated(await helper.exportBackupData())['data'],
         original['data'],
       );
     }
@@ -382,8 +395,8 @@ void main() {
       throwsA(isA<FormatException>()),
     );
     expect(
-      (await helper.exportBackupData())['data'],
-      liveAfterDeduction['data'],
+      withoutBackupCreated(await helper.exportBackupData())['data'],
+      withoutBackupCreated(liveAfterDeduction)['data'],
     );
   });
 

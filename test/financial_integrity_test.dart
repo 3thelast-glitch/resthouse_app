@@ -14,6 +14,19 @@ void main() {
   late Directory directory;
   late int bookingId;
 
+  Map<String, dynamic> withoutBackupCreated(Map<String, dynamic> backup) {
+    final copy = jsonDecode(jsonEncode(backup)) as Map<String, dynamic>;
+    final data = copy['data'] as Map<String, dynamic>;
+    final audit = data['audit_events'];
+    if (audit is List) {
+      data['audit_events'] = [
+        for (final row in audit)
+          if (row is! Map || row['action'] != 'backup_created') row,
+      ];
+    }
+    return copy;
+  }
+
   setUpAll(() {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
@@ -158,7 +171,7 @@ void main() {
 
   test('restore rejects overlaps, overpayment, duplicate IDs and invalid dates without replacing data', () async {
     await pay(300);
-    final original = await helper.exportBackupData();
+    final original = withoutBackupCreated(await helper.exportBackupData());
     final invalid = <Map<String, dynamic>>[];
     final overlap = clone(original);
     rows(overlap, 'bookings').add({
@@ -189,7 +202,10 @@ void main() {
         helper.restoreBackupData(backup),
         throwsA(isA<FormatException>()),
       );
-      expect((await helper.exportBackupData())['data'], original['data']);
+      expect(
+        withoutBackupCreated(await helper.exportBackupData())['data'],
+        original['data'],
+      );
     }
   });
 
@@ -210,7 +226,7 @@ void main() {
 
   test('a SQL failure during restore rolls back all replaced tables', () async {
     await pay(300);
-    final original = await helper.exportBackupData();
+    final original = withoutBackupCreated(await helper.exportBackupData());
     final backup = clone(original);
     // Rating 10 is now rejected in preflight. An unknown column still passes
     // validation and fails at insert, which exercises transactional rollback.
@@ -219,7 +235,10 @@ void main() {
       helper.restoreBackupData(backup),
       throwsA(isA<DatabaseException>()),
     );
-    expect((await helper.exportBackupData())['data'], original['data']);
+    expect(
+      withoutBackupCreated(await helper.exportBackupData())['data'],
+      original['data'],
+    );
   });
 
   test(

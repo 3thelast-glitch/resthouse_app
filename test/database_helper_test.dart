@@ -453,12 +453,12 @@ void main() {
 
     final migratedRenters = await helper.queryAllRenters();
     expect(migratedRenters, hasLength(1));
-    expect(migratedRenters.single['phone'], '0599999999');
+    expect(migratedRenters.single['phone'], '+966599999999');
     expect(migratedRenters.single['full_name'], 'مستأجر مستورد غير معروف');
 
     await helper.updateRenter(
       renter('0588888888', 'مستأجر مستورد غير معروف'),
-      oldPhone: '0599999999',
+      oldPhone: '+966599999999',
     );
     final migratedBookings = await helper.queryAllBookings();
     expect(migratedBookings.single['phone'], '0588888888');

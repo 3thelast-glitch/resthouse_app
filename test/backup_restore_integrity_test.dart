@@ -57,7 +57,21 @@ void main() {
   List<dynamic> rows(Map<String, dynamic> backup, String table) =>
       (backup['data'] as Map)[table] as List<dynamic>;
 
-  Future<Map<String, dynamic>> liveSnapshot() async => helper.exportBackupData();
+  Map<String, dynamic> withoutBackupCreated(Map<String, dynamic> backup) {
+    final copy = clone(backup);
+    final data = copy['data'] as Map<String, dynamic>;
+    final audit = data[DatabaseHelper.tableAuditEvents];
+    if (audit is List) {
+      data[DatabaseHelper.tableAuditEvents] = [
+        for (final row in audit)
+          if (row is! Map || row['action'] != 'backup_created') row,
+      ];
+    }
+    return copy;
+  }
+
+  Future<Map<String, dynamic>> liveSnapshot() async =>
+      withoutBackupCreated(await helper.exportBackupData());
 
   test(
     'backup missing payments section is rejected and live data stays unchanged',
@@ -246,6 +260,31 @@ void main() {
           (error) => error.message,
           'message',
           contains('سجل العمليات'),
+        ),
+      ),
+    );
+    expect((await liveSnapshot())['data'], original['data']);
+  });
+
+  test('canonical duplicate renter phones are rejected', () async {
+    final original = await liveSnapshot();
+    final duplicate = clone(original);
+    final renters = rows(duplicate, DatabaseHelper.tableRenters);
+    renters.add({
+      'phone': '+966500000000',
+      'full_name': 'نسخة مكررة',
+      'notes': '',
+      'rating': 0,
+      'is_demo': 0,
+    });
+
+    await expectLater(
+      helper.restoreBackupData(duplicate),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'message',
+          'تحتوي النسخة الاحتياطية على رقم مستأجر مكرر.',
         ),
       ),
     );

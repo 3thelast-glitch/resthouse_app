@@ -112,6 +112,13 @@ void main() {
     await _settleDatabaseUi(tester);
 
     final addBooking = find.text('تسجيل حجز جديد');
+    final deadline = DateTime.now().add(const Duration(seconds: 5));
+    while (addBooking.evaluate().isEmpty && DateTime.now().isBefore(deadline)) {
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      });
+      await tester.pump(const Duration(milliseconds: 50));
+    }
     expect(addBooking, findsOneWidget);
     await tester.ensureVisible(addBooking);
     await tester.pump(const Duration(milliseconds: 150));

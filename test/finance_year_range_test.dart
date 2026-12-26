@@ -17,6 +17,7 @@ void main() {
   });
 
   setUp(() async {
+    FinancePage.resetRememberedYearsForTesting();
     directory = await Directory.systemTemp.createTemp('resthouse_finance_years_');
     await helper.configureDatabasePathForTesting(
       path.join(directory.path, 'test.db'),
@@ -38,9 +39,20 @@ void main() {
   });
 
   tearDown(() async {
+    FinancePage.resetRememberedYearsForTesting();
     await helper.clearTestingDatabase();
     await directory.delete(recursive: true);
   });
+
+  Future<void> waitForFinance(WidgetTester tester) async {
+    final deadline = DateTime.now().add(const Duration(seconds: 5));
+    while (find.text('التقرير المالي للعمليات').evaluate().isEmpty &&
+        DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.text('التقرير المالي للعمليات'), findsOneWidget);
+  }
 
   testWidgets(
     'finance year options span through 2100 when data is only in the current year',
@@ -52,13 +64,7 @@ void main() {
 
       await tester.runAsync(() async {
         await tester.pumpWidget(const MaterialApp(home: FinancePage()));
-        final deadline = DateTime.now().add(const Duration(seconds: 5));
-        while (find.byType(CircularProgressIndicator).evaluate().isNotEmpty &&
-            DateTime.now().isBefore(deadline)) {
-          await Future<void>.delayed(const Duration(milliseconds: 20));
-          await tester.pump();
-        }
-        expect(find.text('التقرير المالي للعمليات'), findsOneWidget);
+        await waitForFinance(tester);
 
         final currentYear = DateTime.now().year;
         final yearDropdown = tester.widget<DropdownButton<int>>(
@@ -80,7 +86,56 @@ void main() {
         expect(years.last, currentYear);
 
         await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 50));
+      });
+    },
+  );
+
+  testWidgets(
+    'selected finance year 2100 persists after leaving and re-entering the page',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.runAsync(() async {
+        await tester.pumpWidget(const MaterialApp(home: FinancePage()));
+        await waitForFinance(tester);
+
+        final yearDropdown = find.byType(DropdownButton<int>).first;
+        expect(yearDropdown, findsOneWidget);
+        tester.widget<DropdownButton<int>>(yearDropdown).onChanged!(2100);
         await tester.pump();
+
+        expect(
+          tester.widget<DropdownButton<int>>(yearDropdown).value,
+          2100,
+        );
+        expect(find.text('2100'), findsWidgets);
+
+        // Leave FinancePage the same way MainShell does: dispose the page.
+        await tester.pumpWidget(
+          const MaterialApp(home: Scaffold(body: SizedBox.shrink())),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(find.text('التقرير المالي للعمليات'), findsNothing);
+        expect(find.byType(FinancePage), findsNothing);
+
+        await tester.pumpWidget(const MaterialApp(home: FinancePage()));
+        await waitForFinance(tester);
+
+        expect(find.byType(FinancePage), findsOneWidget);
+        expect(
+          tester
+              .widget<DropdownButton<int>>(find.byType(DropdownButton<int>).first)
+              .value,
+          2100,
+        );
+        expect(find.text('2100'), findsWidgets);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 50));
       });
     },
   );
