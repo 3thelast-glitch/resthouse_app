@@ -20,6 +20,14 @@ abstract final class AppColors {
   static const errorSurface = Color(0xFFFEE2E2);
   static const neutralText = secondaryText;
   static const neutralSurface = Color(0xFFE2E8F0);
+
+  /// Semantic KPI colors. Use these on dashboard and finance money cards.
+  static const netTeal = Color(0xFF0F5C4D);
+  static const receivedEmerald = Color(0xFF15803D);
+  static const outstandingOchre = Color(0xFFB45309);
+  static const outstandingBackground = Color(0xFFFFFBEB);
+  static const bookingsSlate = Color(0xFF475569);
+  static const expensesTerracotta = Color(0xFFB91C1C);
 }
 
 abstract final class AppSpacing {
@@ -33,6 +41,12 @@ abstract final class AppSpacing {
 abstract final class AppRadius {
   static const medium = 12.0;
   static const large = 16.0;
+
+  /// Shared corner scale: KPI cards, tiles, chips, and pills.
+  static const card = 16.0;
+  static const tile = 12.0;
+  static const chip = 8.0;
+  static const pill = 999.0;
 }
 
 abstract final class AppTheme {
