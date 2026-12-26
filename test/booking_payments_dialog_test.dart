@@ -75,7 +75,7 @@ void main() {
         await tester.tap(find.text('تأكيد إلغاء الدفعة'));
         await waitForText('المسدد: 0.00 ر.س');
         await tester.pumpAndSettle();
-        expect(find.text('المتبقي: 1000.00 ر.س'), findsOneWidget);
+        expect(find.text('المتبقي: 1,000.00 ر.س'), findsOneWidget);
         expect(find.text('السبب: دفعة مكررة'), findsOneWidget);
         expect(find.text('إلغاء الدفعة'), findsNothing);
         final payments = await helper.queryPaymentsForBooking(

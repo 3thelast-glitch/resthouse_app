@@ -57,6 +57,8 @@ void main() {
       expect(await helper.queryPaymentSummary(bookingId), {
         'total': 1000.30,
         'paid': 1000.30,
+        'grossPaid': 1000.30,
+        'refunded': 0.0,
         'remaining': 0.0,
       });
       await expectLater(pay(0.01), throwsArgumentError);
@@ -97,6 +99,7 @@ void main() {
     );
     expect(summary.receivedPayments, 0);
     expect(summary.outstandingBalance, 1000.30);
+    expect(summary.netCash, 0);
     final tasks = OperationsTaskService.calculate(
       bookings: bookings,
       payments: payments,
@@ -124,6 +127,28 @@ void main() {
     await expectLater(helper.deleteBooking(bookingId), throwsStateError);
     await expectLater(helper.deletePayment(paymentId), throwsStateError);
     expect(await helper.queryAllPayments(), hasLength(1));
+  });
+
+  test('cancelling a paid booking keeps received cash and net cash', () async {
+    await pay(400);
+    final booking = Map<String, dynamic>.from(
+      (await helper.queryAllBookings()).single,
+    );
+    await helper.updateBooking({
+      ...booking,
+      'status': DatabaseHelper.statusCancelled,
+    });
+    final summary = FinancialSummaryService.calculate(
+      bookings: await helper.queryAllBookings(),
+      payments: await helper.queryAllPayments(),
+      expenses: [
+        {'amount': 50.0, 'date': '2026-09-10'},
+      ],
+    );
+    expect(summary.bookingsValue, 0);
+    expect(summary.outstandingBalance, 0);
+    expect(summary.receivedPayments, 400);
+    expect(summary.netCash, 350);
   });
 
   test('booking with no payment history can still be deleted', () async {
@@ -187,7 +212,9 @@ void main() {
     await pay(300);
     final original = await helper.exportBackupData();
     final backup = clone(original);
-    (rows(backup, 'renters').single as Map)['rating'] = 10;
+    // Rating 10 is now rejected in preflight. An unknown column still passes
+    // validation and fails at insert, which exercises transactional rollback.
+    (rows(backup, 'renters').single as Map)['not_a_column'] = 1;
     await expectLater(
       helper.restoreBackupData(backup),
       throwsA(isA<DatabaseException>()),

@@ -68,6 +68,8 @@ void main() {
       expect(await helper.queryAllBookings(), isEmpty);
       expect(await helper.queryAllExpenses(), isEmpty);
       expect(await helper.queryAllPayments(), isEmpty);
+      expect(await helper.queryAllRefunds(), isEmpty);
+      expect(await helper.queryAllDepositEvents(), isEmpty);
     },
   );
 
@@ -205,6 +207,10 @@ void main() {
         DatabaseHelper.tableRenters: <Map<String, dynamic>>[],
         DatabaseHelper.tableBookings: <Map<String, dynamic>>[],
         DatabaseHelper.tableExpenses: <Map<String, dynamic>>[],
+        DatabaseHelper.tablePayments: <Map<String, dynamic>>[],
+        DatabaseHelper.tableRefunds: <Map<String, dynamic>>[],
+        DatabaseHelper.tableDepositEvents: <Map<String, dynamic>>[],
+        DatabaseHelper.tableAuditEvents: <Map<String, dynamic>>[],
       },
     });
     expect(await helper.queryAllBookings(), isEmpty);
@@ -227,6 +233,10 @@ void main() {
           ),
         ],
         DatabaseHelper.tableExpenses: <Map<String, dynamic>>[],
+        DatabaseHelper.tablePayments: <Map<String, dynamic>>[],
+        DatabaseHelper.tableRefunds: <Map<String, dynamic>>[],
+        DatabaseHelper.tableDepositEvents: <Map<String, dynamic>>[],
+        DatabaseHelper.tableAuditEvents: <Map<String, dynamic>>[],
       },
     };
 
@@ -273,6 +283,23 @@ void main() {
     await expectLater(
       helper.deleteBooking(bookingId),
       throwsA(isA<StateError>()),
+    );
+    expect(await helper.queryPaymentsForBooking(bookingId), hasLength(1));
+
+    await expectLater(
+      helper.insertPayment({
+        'booking_id': bookingId,
+        'amount': 50.0,
+        'paid_at': '2099-01-01',
+        'method': 'cash',
+      }),
+      throwsA(
+        isA<ArgumentError>().having(
+          (error) => error.message,
+          'message',
+          'لا يمكن تسجيل دفعة بتاريخ مستقبلي.',
+        ),
+      ),
     );
     expect(await helper.queryPaymentsForBooking(bookingId), hasLength(1));
   });

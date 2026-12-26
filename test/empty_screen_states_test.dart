@@ -46,7 +46,7 @@ void main() {
 
       expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(find.text('لا توجد بيانات لعرض لوحة التحكم بعد'), findsOneWidget);
-      expect(find.text('إجمالي الإيرادات'), findsNothing);
+      expect(find.text('قيمة الحجوزات'), findsNothing);
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox.shrink());
