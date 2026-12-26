@@ -34,5 +34,5 @@ jobs:
       - name: Android release build check
         env:
           ORG_GRADLE_PROJECT_resthouseUnsignedRelease: 'true'
-          ORG_GRADLE_PROJECT_resthouseApplicationId: 'sa.norah.resthouse'
+          ORG_GRADLE_PROJECT_resthouseApplicationId: 'com.aziz.resthouse'
         run: flutter build apk --release
