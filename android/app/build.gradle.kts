@@ -31,7 +31,11 @@ android {
     }
 
     defaultConfig {
-        applicationId = productionApplicationId
+        applicationId = if (!requestedApplicationId.isNullOrBlank()) {
+            requestedApplicationId
+        } else {
+            productionApplicationId
+        }
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -52,19 +56,7 @@ android {
     }
 
     buildTypes {
-        debug {
-            // Non-release builds may override the ID for local experiments.
-            if (!requestedApplicationId.isNullOrBlank()) {
-                applicationId = requestedApplicationId
-            }
-        }
-        getByName("profile") {
-            if (!requestedApplicationId.isNullOrBlank()) {
-                applicationId = requestedApplicationId
-            }
-        }
         release {
-            applicationId = productionApplicationId
             signingConfig = if (hasReleaseProperties) {
                 signingConfigs.getByName("release")
             } else {
