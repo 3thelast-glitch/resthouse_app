@@ -36,8 +36,24 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: فحص بناء Android Release دون توقيع
+      - name: فحص بناء Android Release بمفتاح تجريبي
         env:
-          ORG_GRADLE_PROJECT_resthouseUnsignedRelease: 'true'
           ORG_GRADLE_PROJECT_resthouseApplicationId: 'com.aziz.resthouse'
-        run: flutter build apk --release
+        run: |
+          keytool -genkeypair -v \
+            -keystore android/ci-release.jks \
+            -storetype JKS \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 1 \
+            -alias resthouse \
+            -storepass cithrowaway \
+            -keypass cithrowaway \
+            -dname "CN=CI Dummy, OU=CI, O=Resthouse, L=CI, ST=CI, C=US"
+          cat > android/key.properties <<'EOF'
+          storePassword=cithrowaway
+          keyPassword=cithrowaway
+          keyAlias=resthouse
+          storeFile=ci-release.jks
+          EOF
+          flutter build apk --release
