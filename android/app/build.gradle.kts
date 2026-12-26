@@ -9,18 +9,15 @@ plugins {
 
 val releaseProperties = Properties()
 val releasePropertiesFile = rootProject.file("key.properties")
-if (releasePropertiesFile.exists()) {
+val hasReleaseProperties = releasePropertiesFile.exists()
+if (hasReleaseProperties) {
     releasePropertiesFile.inputStream().use { releaseProperties.load(it) }
 }
-val releaseApplicationId = providers.gradleProperty("resthouseApplicationId")
-    .orNull ?: releaseProperties.getProperty("applicationId")
-val allowLegacyId = providers.gradleProperty("resthouseAllowLegacyId").orNull == "true"
-val unsignedRelease = providers.gradleProperty("resthouseUnsignedRelease").orNull == "true"
-val signingFields = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
-val hasReleaseSigning = signingFields.all { !releaseProperties.getProperty(it).isNullOrBlank() }
+val productionApplicationId = "com.aziz.resthouse"
+val requestedApplicationId = providers.gradleProperty("resthouseApplicationId").orNull
 
 android {
-    namespace = "com.example.resthouse_app"
+    namespace = "com.aziz.resthouse"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -34,9 +31,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        // Keep the installed app identity for debug and legacy migrations.
-        applicationId = releaseApplicationId ?: "com.example.resthouse_app"
+        applicationId = productionApplicationId
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -46,7 +41,7 @@ android {
     }
 
     signingConfigs {
-        if (hasReleaseSigning && !unsignedRelease) {
+        if (hasReleaseProperties) {
             create("release") {
                 storeFile = rootProject.file(releaseProperties.getProperty("storeFile"))
                 storePassword = releaseProperties.getProperty("storePassword")
@@ -57,20 +52,39 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Non-release builds may override the ID for local experiments.
+            if (!requestedApplicationId.isNullOrBlank()) {
+                applicationId = requestedApplicationId
+            }
+        }
+        getByName("profile") {
+            if (!requestedApplicationId.isNullOrBlank()) {
+                applicationId = requestedApplicationId
+            }
+        }
         release {
-            signingConfig = if (hasReleaseSigning && !unsignedRelease) signingConfigs.getByName("release") else null
+            applicationId = productionApplicationId
+            signingConfig = if (hasReleaseProperties) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }
 
 val validateReleaseConfiguration = tasks.register("validateReleaseConfiguration") {
     doLast {
-        if (releaseApplicationId.isNullOrBlank() ||
-            (releaseApplicationId.startsWith("com.example.") && !allowLegacyId)) {
-            throw GradleException("Set applicationId in android/key.properties, or -PresthouseApplicationId. Existing installs may explicitly use -PresthouseAllowLegacyId=true with their original signing key.")
+        if (productionApplicationId != "com.aziz.resthouse") {
+            throw GradleException("Release applicationId must be com.aziz.resthouse.")
         }
-        if (!unsignedRelease && !hasReleaseSigning) {
-            throw GradleException("Release signing is required. Copy android/key.properties.example to android/key.properties and configure your signing key. For build verification only, use -PresthouseUnsignedRelease=true.")
+        if (!requestedApplicationId.isNullOrBlank() &&
+            requestedApplicationId != productionApplicationId) {
+            throw GradleException("Release applicationId must be com.aziz.resthouse. Legacy or override IDs are rejected for production builds.")
+        }
+        if (requestedApplicationId?.startsWith("com.example.") == true) {
+            throw GradleException("com.example application IDs are rejected for production builds.")
         }
     }
 }
