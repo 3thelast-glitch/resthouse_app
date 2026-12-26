@@ -187,7 +187,7 @@ class _ParsedBackup {
 
 class DatabaseHelper {
   static const _databaseName = 'resthouse.db';
-  static const _databaseVersion = 10;
+  static const _databaseVersion = 11;
 
   /// Current export version. Version 2 adds [tableAuditEvents]. Version 3 adds [tableRefunds]. Version 4 adds [tableDepositEvents].
   static const backupSchemaVersion = 4;
@@ -459,8 +459,83 @@ class DatabaseHelper {
       await _migrateBookingDepositsToEvents(db);
     }
 
+    if (oldVersion < 11) {
+      await _migratePhonesToCanonical(db);
+    }
+
     await _recalculateRentalCounts(db);
     await _createIndexes(db);
+  }
+
+  /// Rewrites parseable phones to [PhoneInput] canonical form and merges
+  /// renters that collapse to the same number. Runs inside the upgrade
+  /// transaction. Unparseable values stay untouched. Bookings are re-pointed
+  /// before a duplicate renter is deleted so none are lost.
+  Future<void> _migratePhonesToCanonical(DatabaseExecutor db) async {
+    final renters = await db.rawQuery(
+      'SELECT rowid AS _rowid, * FROM $tableRenters ORDER BY rowid ASC',
+    );
+    final groups = <String, List<Map<String, dynamic>>>{};
+    for (final renter in renters) {
+      final phone = renter['phone']?.toString() ?? '';
+      final key = PhoneInput.comparisonKey(phone);
+      groups
+          .putIfAbsent(key, () => <Map<String, dynamic>>[])
+          .add(Map<String, dynamic>.from(renter));
+    }
+
+    for (final group in groups.values) {
+      if (group.length < 2) continue;
+      final keptPhone = group.first['phone']?.toString() ?? '';
+      for (final duplicate in group.skip(1)) {
+        final duplicatePhone = duplicate['phone']?.toString() ?? '';
+        if (duplicatePhone.isEmpty || duplicatePhone == keptPhone) continue;
+        await db.update(
+          tableBookings,
+          {'phone': keptPhone},
+          where: 'phone = ?',
+          whereArgs: [duplicatePhone],
+        );
+        await db.delete(
+          tableRenters,
+          where: 'phone = ?',
+          whereArgs: [duplicatePhone],
+        );
+      }
+    }
+
+    final remainingRenters = await db.query(tableRenters, columns: ['phone']);
+    for (final renter in remainingRenters) {
+      final phone = renter['phone']?.toString() ?? '';
+      final canonical = PhoneInput.parse(phone, required: false).canonical;
+      if (canonical == null || canonical == phone) continue;
+      await db.update(
+        tableRenters,
+        {'phone': canonical},
+        where: 'phone = ?',
+        whereArgs: [phone],
+      );
+    }
+
+    final bookings = await db.query(tableBookings, columns: ['id', 'phone']);
+    for (final booking in bookings) {
+      final phone = booking['phone']?.toString() ?? '';
+      final canonical = PhoneInput.parse(phone, required: false).canonical;
+      if (canonical == null || canonical == phone) continue;
+      await db.update(
+        tableBookings,
+        {'phone': canonical},
+        where: 'id = ?',
+        whereArgs: [booking['id']],
+      );
+    }
+  }
+
+  bool _phonesMatch(Object? left, Object? right) {
+    final leftText = left?.toString() ?? '';
+    final rightText = right?.toString() ?? '';
+    if (leftText == rightText) return true;
+    return PhoneInput.sameNumber(leftText, rightText);
   }
 
   Future<void> _addColumnIfMissing(
@@ -717,15 +792,24 @@ class DatabaseHelper {
   }
 
   Future<void> _recalculateRentalCounts(DatabaseExecutor db) async {
-    await db.execute('''
-      UPDATE $tableRenters
-      SET rental_count = (
-        SELECT COUNT(*)
-        FROM $tableBookings
-        WHERE $tableBookings.phone = $tableRenters.phone
-          AND status != '$statusCancelled'
-      )
-    ''');
+    final renters = await db.query(tableRenters, columns: ['phone']);
+    final bookings = await db.query(
+      tableBookings,
+      columns: ['phone', 'status'],
+    );
+    for (final renter in renters) {
+      final phone = renter['phone']?.toString() ?? '';
+      final count = bookings.where((booking) {
+        return booking['status'] != statusCancelled &&
+            _phonesMatch(booking['phone'], phone);
+      }).length;
+      await db.update(
+        tableRenters,
+        {'rental_count': count},
+        where: 'phone = ?',
+        whereArgs: [phone],
+      );
+    }
   }
 
   /// Inserts [row] as stored. Does not rewrite legacy `05...` phones.
@@ -757,17 +841,24 @@ class DatabaseHelper {
 
   Future<List<Map<String, dynamic>>> queryAllRenters() async {
     final db = await database;
-    return db.rawQuery('''
-      SELECT renter.*,
-        (
-          SELECT COUNT(*)
-          FROM $tableBookings booking
-          WHERE booking.phone = renter.phone
-            AND booking.status != '$statusCancelled'
-        ) AS rental_count
-      FROM $tableRenters renter
-      ORDER BY renter.full_name COLLATE NOCASE ASC
-    ''');
+    final renters = await db.query(
+      tableRenters,
+      orderBy: 'full_name COLLATE NOCASE ASC',
+    );
+    final bookings = await db.query(
+      tableBookings,
+      columns: ['phone', 'status'],
+    );
+    return [
+      for (final renter in renters)
+        {
+          ...renter,
+          'rental_count': bookings.where((booking) {
+            return booking['status'] != statusCancelled &&
+                _phonesMatch(booking['phone'], renter['phone']);
+          }).length,
+        },
+    ];
   }
 
   /// Updates a renter. If the new phone is the same canonical number as
@@ -2111,7 +2202,7 @@ class DatabaseHelper {
       );
       final auditEvents = await txn.query(tableAuditEvents, orderBy: 'id ASC');
 
-      return {
+      final backup = {
         'app': 'resthouse_app',
         'schemaVersion': backupSchemaVersion,
         'createdAt': DateTime.now().toUtc().toIso8601String(),
@@ -2125,7 +2216,55 @@ class DatabaseHelper {
           tableAuditEvents: auditEvents,
         },
       };
+      await _recordAudit(
+        txn,
+        entityType: 'backup',
+        entityId: 'export',
+        action: 'backup_created',
+      );
+      return backup;
     });
+  }
+
+  /// Newest successful export time, plus how many bookings were created after it.
+  Future<({DateTime? lastBackupAt, int bookingsSinceBackup})>
+  backupFreshness() async {
+    final db = await database;
+    final backupRows = await db.query(
+      tableAuditEvents,
+      where: 'action = ?',
+      whereArgs: ['backup_created'],
+      orderBy: 'created_at DESC, id DESC',
+      limit: 1,
+    );
+    DateTime? lastBackupAt;
+    if (backupRows.isNotEmpty) {
+      lastBackupAt = DateTime.tryParse(
+        backupRows.first['created_at']?.toString() ?? '',
+      );
+    }
+    if (lastBackupAt == null) {
+      final count =
+          Sqflite.firstIntValue(
+            await db.rawQuery('SELECT COUNT(*) FROM $tableBookings'),
+          ) ??
+          0;
+      return (lastBackupAt: null, bookingsSinceBackup: count);
+    }
+    final createdAfter = await db.query(
+      tableAuditEvents,
+      columns: ['id'],
+      where: 'entity_type = ? AND action = ? AND created_at > ?',
+      whereArgs: [
+        'booking',
+        'created',
+        lastBackupAt.toUtc().toIso8601String(),
+      ],
+    );
+    return (
+      lastBackupAt: lastBackupAt,
+      bookingsSinceBackup: createdAfter.length,
+    );
   }
 
   /// Validates [backup] and returns counts/totals without reading or writing
@@ -2427,6 +2566,7 @@ class DatabaseHelper {
     List<Map<String, dynamic>> refunds,
   ) {
     final renterPhones = <String>{};
+    final renterPhoneKeys = <String>{};
     for (final renter in renters) {
       final phone = renter['phone'];
       final fullName = renter['full_name'];
@@ -2438,7 +2578,8 @@ class DatabaseHelper {
           'بيانات المستأجرين في النسخة الاحتياطية غير صالحة.',
         );
       }
-      if (!renterPhones.add(phone)) {
+      if (!renterPhones.add(phone) ||
+          !renterPhoneKeys.add(PhoneInput.comparisonKey(phone))) {
         throw const FormatException(
           'تحتوي النسخة الاحتياطية على رقم مستأجر مكرر.',
         );
