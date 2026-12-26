@@ -1,7 +1,12 @@
 import '../database_helper.dart';
 import '../utils/money.dart';
 
-enum OperationsTaskType { pendingDeposit, outstandingBalance, arrivalToday }
+enum OperationsTaskType {
+  pendingDeposit,
+  outstandingBalance,
+  arrivalToday,
+  departureToday,
+}
 
 class OperationsTask {
   const OperationsTask({
@@ -100,6 +105,20 @@ class OperationsTaskService {
             type: OperationsTaskType.arrivalToday,
             bookingId: bookingId,
             title: 'حجز يبدأ اليوم #$bookingId',
+            amount: 0,
+          ),
+        );
+      }
+      final isDemo = booking['is_demo'] == 1 || booking['is_demo'] == true;
+      if (booking['status'] != DatabaseHelper.statusCancelled &&
+          !isDemo &&
+          endDate == today) {
+        tasks.add(
+          OperationsTask(
+            id: 'departure-$bookingId',
+            type: OperationsTaskType.departureToday,
+            bookingId: bookingId,
+            title: 'حجز ينتهي اليوم #$bookingId',
             amount: 0,
           ),
         );
