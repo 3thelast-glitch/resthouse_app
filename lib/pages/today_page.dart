@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../database_helper.dart';
 import '../services/operations_task_service.dart';
 import '../theme/app_theme.dart';
-import '../utils/money_input.dart';
+import '../utils/money.dart';
 import 'booking_payments_dialog.dart';
 import 'deposit_settlement_page.dart';
 
@@ -86,7 +86,7 @@ class _TodayPageState extends State<TodayPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.colors.background,
       appBar: AppBar(title: const Text('اليوم')),
       body: _buildBody(),
     );
@@ -109,8 +109,8 @@ class _TodayPageState extends State<TodayPage> {
       );
     }
     if (!_isLoaded) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppColors.primary),
+      return Center(
+        child: CircularProgressIndicator(color: context.colors.primary),
       );
     }
     if (_tasks.isEmpty) {
@@ -122,14 +122,14 @@ class _TodayPageState extends State<TodayPage> {
             children: [
               Container(
                 padding: const EdgeInsets.all(18),
-                decoration: const BoxDecoration(
-                  color: AppColors.selectedSurface,
+                decoration: BoxDecoration(
+                  color: context.colors.selectedSurface,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.wb_sunny_outlined,
                   size: 36,
-                  color: AppColors.primaryPressed,
+                  color: context.colors.primaryPressed,
                 ),
               ),
               const SizedBox(height: 16),
@@ -175,9 +175,9 @@ class _TodayPageState extends State<TodayPage> {
               child: ListTile(
                 title: Text(task.title),
                 subtitle: Text(
-                  '${MoneyInput.format(task.amount, fractionDigits: 0)} ريال',
+                  Money.format(task.amount, withCurrency: true),
                 ),
-                trailing: const Icon(Icons.chevron_left),
+                trailing: const DisclosureChevron(),
                 onTap: () => _openTask(task),
               ),
             ),

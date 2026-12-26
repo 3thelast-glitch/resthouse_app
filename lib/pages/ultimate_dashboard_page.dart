@@ -9,6 +9,7 @@ import 'package:fl_chart/fl_chart.dart';
 import '../database_helper.dart';
 import '../services/financial_summary_service.dart';
 import '../services/operations_task_service.dart';
+import '../utils/money.dart';
 import '../utils/money_input.dart';
 import '../utils/phone_input.dart';
 import '../utils/phone_layout.dart';
@@ -259,7 +260,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                     content: Text(
                       'هذا الرقم مسجل باسم ${duplicate['full_name']}',
                     ),
-                    backgroundColor: AppColors.errorText,
+                    backgroundColor: context.colors.errorText,
                   ),
                 );
                 return;
@@ -286,14 +287,14 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                 ScaffoldMessenger.of(dialogContext).showSnackBar(
                   SnackBar(
                     content: Text(message),
-                    backgroundColor: AppColors.errorText,
+                    backgroundColor: context.colors.errorText,
                   ),
                 );
               }
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
+              backgroundColor: context.colors.primary,
+              foregroundColor: context.colors.onPrimary,
             ),
             child: const Text('إضافة'),
           ),
@@ -307,20 +308,20 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         scrollable: true,
-        backgroundColor: AppColors.errorSurface,
+        backgroundColor: context.colors.errorSurface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Row(
+        title: Row(
           children: [
             Icon(
               Icons.warning_amber_rounded,
-              color: AppColors.errorText,
+              color: context.colors.errorText,
               size: 28,
             ),
             SizedBox(width: 8),
             Text(
               'تنبيه هام!',
               style: TextStyle(
-                color: AppColors.errorText,
+                color: context.colors.errorText,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -329,7 +330,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
         content: Text(
           'تنبيه: هذا العميل لديه ملاحظات سابقة:\n\n$notes',
           style: TextStyle(
-            color: AppColors.errorText,
+            color: context.colors.errorText,
             fontSize: 16.sp(context),
             fontWeight: FontWeight.w600,
           ),
@@ -338,8 +339,8 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx),
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.errorText,
-              foregroundColor: Colors.white,
+              backgroundColor: context.colors.errorText,
+              foregroundColor: context.colors.onError,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(8),
               ),
@@ -425,19 +426,19 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: AppColors.errorSurface,
-                      border: Border.all(color: AppColors.errorText),
+                      color: context.colors.errorSurface,
+                      border: Border.all(color: context.colors.errorText),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.warning, color: AppColors.errorText),
+                        Icon(Icons.warning, color: context.colors.errorText),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             'تنبيه: هذا العميل لديه ملاحظات سابقة: $selectedRenterNotes',
                             style: TextStyle(
-                              color: AppColors.errorText,
+                              color: context.colors.errorText,
                               fontWeight: FontWeight.bold,
                               fontSize: 12.sp(context),
                             ),
@@ -555,11 +556,11 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                 if (conflict) {
                   if (!dialogContext.mounted) return;
                   ScaffoldMessenger.of(dialogContext).showSnackBar(
-                    const SnackBar(
+                    SnackBar(
                       content: Text(
                         'عذراً، الاستراحة محجوزة بالفعل في هذه الفترة!',
                       ),
-                      backgroundColor: AppColors.errorText,
+                      backgroundColor: context.colors.errorText,
                     ),
                   );
                   return;
@@ -585,7 +586,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                   ScaffoldMessenger.of(dialogContext).showSnackBar(
                     SnackBar(
                       content: Text(error.message),
-                      backgroundColor: AppColors.errorText,
+                      backgroundColor: context.colors.errorText,
                     ),
                   );
                 } on ArgumentError catch (error) {
@@ -595,14 +596,14 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                       content: Text(
                         error.message?.toString() ?? 'بيانات الحجز غير صالحة.',
                       ),
-                      backgroundColor: AppColors.errorText,
+                      backgroundColor: context.colors.errorText,
                     ),
                   );
                 }
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
+                backgroundColor: context.colors.primary,
+                foregroundColor: context.colors.onPrimary,
               ),
               child: const Text('حفظ الحجز'),
             ),
@@ -653,9 +654,9 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
 
               if (desc.isEmpty) {
                 ScaffoldMessenger.of(dialogContext).showSnackBar(
-                  const SnackBar(
+                  SnackBar(
                     content: Text('الرجاء إدخال وصف للمصروف'),
-                    backgroundColor: AppColors.errorText,
+                    backgroundColor: context.colors.errorText,
                   ),
                 );
                 return;
@@ -679,8 +680,8 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
               );
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
+              backgroundColor: context.colors.primary,
+              foregroundColor: context.colors.onPrimary,
             ),
             child: const Text('حفظ'),
           ),
@@ -716,7 +717,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
     // صافي النقد من المحرك المالي، ويشمل خصومات التأمين.
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.colors.background,
       body: SingleChildScrollView(
         child: Padding(
           padding: const EdgeInsets.all(16.0),
@@ -757,8 +758,8 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                     ElevatedButton(
                       onPressed: _showQuickAddBooking,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
+                        backgroundColor: context.colors.primary,
+                        foregroundColor: context.colors.onPrimary,
                         padding: const EdgeInsetsDirectional.symmetric(
                           horizontal: 16,
                           vertical: 12,
@@ -772,8 +773,8 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                     OutlinedButton(
                       onPressed: _showQuickAddExpense,
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.primaryPressed,
-                        side: const BorderSide(color: AppColors.fieldBorder),
+                        foregroundColor: context.colors.primaryPressed,
+                        side: BorderSide(color: context.colors.fieldBorder),
                         padding: const EdgeInsetsDirectional.symmetric(
                           horizontal: 16,
                           vertical: 12,
@@ -787,8 +788,8 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                     OutlinedButton(
                       onPressed: _showQuickAddRenter,
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.primaryPressed,
-                        side: const BorderSide(color: AppColors.fieldBorder),
+                        foregroundColor: context.colors.primaryPressed,
+                        side: BorderSide(color: context.colors.fieldBorder),
                         padding: const EdgeInsetsDirectional.symmetric(
                           horizontal: 16,
                           vertical: 12,
@@ -867,7 +868,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                     Expanded(
                       flex: 3,
                       child: Card(
-                        color: Colors.white,
+                        color: context.colors.surface,
                         elevation: 1,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
@@ -882,7 +883,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                                 style: TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 15.sp(context),
-                                  color: AppColors.heading,
+                                  color: context.colors.heading,
                                 ),
                               ),
                               const SizedBox(height: 4),
@@ -891,11 +892,11 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                                 runSpacing: 4,
                                 children: [
                                   _buildLegendIndicator(
-                                    const Color(0xFF10B981),
+                                    context.colors.chartReceived,
                                     'المقبوض',
                                   ),
                                   _buildLegendIndicator(
-                                    const Color(0xFFEF4444),
+                                    context.colors.chartExpenses,
                                     'المصروفات',
                                   ),
                                 ],
@@ -906,6 +907,16 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                                 child: BarChart(
                                   BarChartData(
                                     barGroups: _buildBarChartGroups(),
+                                    barTouchData: context.colors.isDark
+                                        ? BarTouchData(
+                                            enabled: true,
+                                            touchTooltipData:
+                                                BarTouchTooltipData(
+                                              getTooltipColor: (_) => context
+                                                  .colors.chartTooltip,
+                                            ),
+                                          )
+                                        : const BarTouchData(enabled: true),
                                     titlesData: FlTitlesData(
                                       topTitles: const AxisTitles(
                                         sideTitles: SideTitles(
@@ -917,25 +928,53 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                                           showTitles: false,
                                         ),
                                       ),
-                                      leftTitles: const AxisTitles(
-                                        sideTitles: SideTitles(
-                                          showTitles: true,
-                                          reservedSize: 40,
-                                        ),
-                                      ),
-                                      bottomTitles: AxisTitles(
-                                        sideTitles: SideTitles(
-                                          showTitles: true,
-                                          getTitlesWidget:
-                                              _getBottomTitlesWidget,
-                                        ),
+                                    leftTitles: AxisTitles(
+                                      sideTitles: context.colors.isDark
+                                          ? SideTitles(
+                                              showTitles: true,
+                                              reservedSize: 40,
+                                              getTitlesWidget: (value, meta) {
+                                                return SideTitleWidget(
+                                                  meta: meta,
+                                                  child: Text(
+                                                    meta.formattedValue,
+                                                    style: TextStyle(
+                                                      fontSize: 10,
+                                                      color: context
+                                                          .colors.chartAxis,
+                                                    ),
+                                                  ),
+                                                );
+                                              },
+                                            )
+                                          : const SideTitles(
+                                              showTitles: true,
+                                              reservedSize: 40,
+                                            ),
+                                    ),
+                                    bottomTitles: AxisTitles(
+                                      sideTitles: SideTitles(
+                                        showTitles: true,
+                                        getTitlesWidget:
+                                            _getBottomTitlesWidget,
                                       ),
                                     ),
-                                    borderData: FlBorderData(show: false),
-                                    gridData: const FlGridData(
-                                      show: true,
-                                      drawVerticalLine: false,
-                                    ),
+                                  ),
+                                  borderData: FlBorderData(show: false),
+                                  gridData: context.colors.isDark
+                                      ? FlGridData(
+                                          show: true,
+                                          drawVerticalLine: false,
+                                          getDrawingHorizontalLine: (value) =>
+                                              FlLine(
+                                            color: context.colors.chartGrid,
+                                            strokeWidth: 1,
+                                          ),
+                                        )
+                                      : const FlGridData(
+                                          show: true,
+                                          drawVerticalLine: false,
+                                        ),
                                   ),
                                 ),
                               ),
@@ -949,7 +988,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                     Expanded(
                       flex: 2,
                       child: Card(
-                        color: Colors.white,
+                        color: context.colors.surface,
                         elevation: 1,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
@@ -964,7 +1003,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                                 style: TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 15.sp(context),
-                                  color: AppColors.heading,
+                                  color: context.colors.heading,
                                 ),
                               ),
                               const SizedBox(height: 16),
@@ -1017,7 +1056,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
         ? 'لا مهام اليوم'
         : '$_todayTaskCount';
     return Material(
-      color: AppColors.surface,
+      color: context.colors.surface,
       borderRadius: BorderRadius.circular(AppRadius.card),
       child: InkWell(
         borderRadius: BorderRadius.circular(AppRadius.card),
@@ -1032,31 +1071,31 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppRadius.card),
-            border: Border.all(color: AppColors.divider),
+            border: Border.all(color: context.colors.divider),
           ),
           child: Row(
             children: [
-              const Icon(Icons.today_outlined, color: AppColors.primary),
+              Icon(Icons.today_outlined, color: context.colors.primary),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'مهام اليوم',
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
-                        color: AppColors.heading,
+                        color: context.colors.heading,
                       ),
                     ),
                     Text(
                       subtitle,
-                      style: const TextStyle(color: AppColors.secondaryText),
+                      style: TextStyle(color: context.colors.secondaryText),
                     ),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_left, color: AppColors.secondaryText),
+              DisclosureChevron(color: context.colors.secondaryText),
             ],
           ),
         ),
@@ -1069,7 +1108,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
         ? 'لا توجد نسخة احتياطية بعد — صدّر نسخة من الإعدادات'
         : 'النسخة الاحتياطية قديمة — صدّر نسخة جديدة من الإعدادات';
     return Material(
-      color: AppColors.warningSurface,
+      color: context.colors.warningSurface,
       borderRadius: BorderRadius.circular(AppRadius.tile),
       child: InkWell(
         borderRadius: BorderRadius.circular(AppRadius.tile),
@@ -1090,16 +1129,16 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.warning_amber_outlined,
-                color: AppColors.warningText,
+                color: context.colors.warningText,
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   message,
-                  style: const TextStyle(
-                    color: AppColors.warningText,
+                  style: TextStyle(
+                    color: context.colors.warningText,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -1114,75 +1153,59 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
   Widget _buildDashboardKpis() {
     final netCard = _buildMetricCard(
       title: 'الصافي بعد المصروفات',
-      value: MoneyInput.format(_netCash, fractionDigits: 0, withCurrency: true),
+      value: Money.format(_netCash, withCurrency: true),
       icon: Icons.account_balance_wallet,
-      color: AppColors.netTeal,
+      color: context.colors.netTeal,
     );
     final receivedCard = _buildMetricCard(
       title: 'المقبوض',
-      value: MoneyInput.format(_received, fractionDigits: 0, withCurrency: true),
+      value: Money.format(_received, withCurrency: true),
       icon: Icons.payments_outlined,
-      color: AppColors.receivedEmerald,
+      color: context.colors.receivedEmerald,
     );
     final outstandingCard = _buildMetricCard(
       title: 'المتبقي على المستأجرين',
-      value: MoneyInput.format(
-        _outstanding,
-        fractionDigits: 0,
-        withCurrency: true,
-      ),
+      value: Money.format(_outstanding, withCurrency: true),
       icon: Icons.pending_actions,
-      color: AppColors.outstandingOchre,
-      backgroundColor: AppColors.outstandingBackground,
+      color: context.colors.outstandingOchre,
+      backgroundColor: context.colors.outstandingBackground,
     );
     final bookingsValueCard = _buildMetricCard(
       title: 'قيمة الحجوزات',
-      value: MoneyInput.format(
-        _bookingsValue,
-        fractionDigits: 0,
-        withCurrency: true,
-      ),
-      icon: Icons.monetization_on,
-      color: AppColors.bookingsSlate,
+      value: Money.format(_bookingsValue, withCurrency: true),
+      icon: Icons.receipt_long_outlined,
+      color: context.colors.bookingsSlate,
     );
     final expensesCard = _buildMetricCard(
       title: 'المصروفات',
-      value: MoneyInput.format(
-        _totalExpenses,
-        fractionDigits: 0,
-        withCurrency: true,
-      ),
+      value: Money.format(_totalExpenses, withCurrency: true),
       icon: Icons.payment,
-      color: AppColors.expensesTerracotta,
+      color: context.colors.expensesTerracotta,
     );
     final refundsCard = _buildMetricCard(
       title: 'المسترد',
-      value: MoneyInput.format(
-        _refundsTotal,
-        fractionDigits: 0,
-        withCurrency: true,
-      ),
+      value: Money.format(_refundsTotal, withCurrency: true),
       icon: Icons.undo,
-      color: AppColors.errorText,
+      color: context.colors.errorText,
     );
     final countCards = [
       _buildMetricCard(
         title: 'عدد الحجوزات الكلي',
         value: '$_bookingsCount حجز',
         icon: Icons.calendar_month,
-        color: Colors.indigo,
+        color: context.colors.indigoAccent,
       ),
       _buildMetricCard(
         title: 'الحجوزات النشطة حالياً',
         value: '$_activeBookingsCount حجز نشط',
         icon: Icons.timer,
-        color: AppColors.warningText,
+        color: context.colors.warningText,
       ),
       _buildMetricCard(
         title: 'العملاء المسجلين',
         value: '$_rentersCount مستأجر',
         icon: Icons.people,
-        color: AppColors.secondaryText,
+        color: context.colors.secondaryText,
       ),
     ];
 
@@ -1242,7 +1265,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
 
   Widget _buildHeldDepositBanner() {
     return Material(
-      color: AppColors.warningSurface,
+      color: context.colors.warningSurface,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
@@ -1259,24 +1282,24 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Row(
             children: [
-              const Icon(Icons.security_outlined, color: AppColors.warningText),
+              Icon(Icons.security_outlined, color: context.colors.warningText),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'أمانة • خارج الإيرادات',
                       style: TextStyle(
-                        color: AppColors.warningText,
+                        color: context.colors.warningText,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                     Text(
-                      'تأمينات العملاء لديك: ${MoneyInput.format(_heldDeposits, fractionDigits: 0, withCurrency: true)}',
+                      'تأمينات العملاء لديك: ${Money.format(_heldDeposits, withCurrency: true)}',
                       style: tabularAmountStyle(
                         TextStyle(
-                          color: AppColors.text,
+                          color: context.colors.text,
                           fontWeight: FontWeight.bold,
                           fontSize: 13.sp(context),
                         ),
@@ -1286,14 +1309,14 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                       Text(
                         'بانتظار التسوية: $_pendingDepositCount',
                         style: TextStyle(
-                          color: AppColors.warningText,
+                          color: context.colors.warningText,
                           fontSize: 12.sp(context),
                         ),
                       ),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_left, color: AppColors.warningText),
+              DisclosureChevron(color: context.colors.warningText),
             ],
           ),
         ),
@@ -1303,7 +1326,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
 
   Widget _buildDashboardChartCard() {
     return Card(
-      color: Colors.white,
+      color: context.colors.surface,
       elevation: 1,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Padding(
@@ -1316,7 +1339,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
               style: TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 15.sp(context),
-                color: AppColors.heading,
+                color: context.colors.heading,
               ),
             ),
             const SizedBox(height: 4),
@@ -1324,8 +1347,8 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
               spacing: 16,
               runSpacing: 4,
               children: [
-                _buildLegendIndicator(const Color(0xFF10B981), 'المقبوض'),
-                _buildLegendIndicator(const Color(0xFFEF4444), 'المصروفات'),
+                _buildLegendIndicator(context.colors.chartReceived, 'المقبوض'),
+                _buildLegendIndicator(context.colors.chartExpenses, 'المصروفات'),
               ],
             ),
             const SizedBox(height: 24),
@@ -1334,6 +1357,15 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
               child: BarChart(
                 BarChartData(
                   barGroups: _buildBarChartGroups(),
+                  barTouchData: context.colors.isDark
+                      ? BarTouchData(
+                          enabled: true,
+                          touchTooltipData: BarTouchTooltipData(
+                            getTooltipColor: (_) =>
+                                context.colors.chartTooltip,
+                          ),
+                        )
+                      : const BarTouchData(enabled: true),
                   titlesData: FlTitlesData(
                     topTitles: const AxisTitles(
                       sideTitles: SideTitles(showTitles: false),
@@ -1341,8 +1373,28 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                     rightTitles: const AxisTitles(
                       sideTitles: SideTitles(showTitles: false),
                     ),
-                    leftTitles: const AxisTitles(
-                      sideTitles: SideTitles(showTitles: true, reservedSize: 48),
+                    leftTitles: AxisTitles(
+                      sideTitles: context.colors.isDark
+                          ? SideTitles(
+                              showTitles: true,
+                              reservedSize: 48,
+                              getTitlesWidget: (value, meta) {
+                                return SideTitleWidget(
+                                  meta: meta,
+                                  child: Text(
+                                    meta.formattedValue,
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      color: context.colors.chartAxis,
+                                    ),
+                                  ),
+                                );
+                              },
+                            )
+                          : const SideTitles(
+                              showTitles: true,
+                              reservedSize: 48,
+                            ),
                     ),
                     bottomTitles: AxisTitles(
                       sideTitles: SideTitles(
@@ -1352,10 +1404,19 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                     ),
                   ),
                   borderData: FlBorderData(show: false),
-                  gridData: const FlGridData(
-                    show: true,
-                    drawVerticalLine: false,
-                  ),
+                  gridData: context.colors.isDark
+                      ? FlGridData(
+                          show: true,
+                          drawVerticalLine: false,
+                          getDrawingHorizontalLine: (value) => FlLine(
+                            color: context.colors.chartGrid,
+                            strokeWidth: 1,
+                          ),
+                        )
+                      : const FlGridData(
+                          show: true,
+                          drawVerticalLine: false,
+                        ),
                 ),
               ),
             ),
@@ -1367,7 +1428,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
 
   Widget _buildDashboardActivitiesCard() {
     return Card(
-      color: Colors.white,
+      color: context.colors.surface,
       elevation: 1,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Padding(
@@ -1380,7 +1441,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
               style: TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 15.sp(context),
-                color: AppColors.heading,
+                color: context.colors.heading,
               ),
             ),
             const SizedBox(height: 16),
@@ -1393,17 +1454,17 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
 
   Widget _buildDashboardEmptyState() {
     return Card(
-      color: Colors.white,
+      color: context.colors.surface,
       elevation: 1,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 48),
         child: Column(
           children: [
-            const Icon(
+            Icon(
               Icons.space_dashboard_outlined,
               size: 52,
-              color: AppColors.primary,
+              color: context.colors.primary,
             ),
             const SizedBox(height: 16),
             Text(
@@ -1412,7 +1473,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
               style: TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 18.sp(context),
-                color: AppColors.heading,
+                color: context.colors.heading,
               ),
             ),
             const SizedBox(height: 8),
@@ -1420,7 +1481,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
               'ابدأ بإضافة مستأجر أو تسجيل حجز أو مصروف. ستظهر التقارير والأرقام تلقائيًا بعد إدخال بياناتك الفعلية.',
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: AppColors.secondaryText,
+                color: context.colors.secondaryText,
                 height: 1.5,
                 fontSize: 13.sp(context),
               ),
@@ -1436,7 +1497,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
     required String value,
     required IconData icon,
     required Color color,
-    Color backgroundColor = Colors.white,
+    Color? backgroundColor,
   }) {
     final valueText = FittedBox(
       fit: BoxFit.scaleDown,
@@ -1447,7 +1508,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
           TextStyle(
             fontSize: 15.sp(context),
             fontWeight: FontWeight.bold,
-            color: AppColors.text,
+            color: context.colors.text,
           ),
         ),
       ),
@@ -1455,7 +1516,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
     final titleText = Text(
       title,
       style: TextStyle(
-        color: AppColors.secondaryText,
+        color: context.colors.secondaryText,
         fontSize: 11.sp(context),
         fontWeight: FontWeight.bold,
       ),
@@ -1467,11 +1528,19 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
       child: Icon(icon, size: 20),
     );
 
+    final resolvedBackground = backgroundColor ?? context.colors.surface;
+    final outstandingCard =
+        resolvedBackground == context.colors.outstandingBackground;
     return Card(
-      color: backgroundColor,
+      color: resolvedBackground,
       elevation: 1,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.card),
+        side: BorderSide(
+          color: outstandingCard
+              ? context.colors.outstandingBorder
+              : context.colors.divider,
+        ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
@@ -1520,7 +1589,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
           text,
           style: TextStyle(
             fontSize: 12.sp(context),
-            color: AppColors.secondaryText,
+            color: context.colors.secondaryText,
             fontWeight: FontWeight.bold,
           ),
         ),
@@ -1541,13 +1610,13 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
           barRods: [
             BarChartRodData(
               toY: rev,
-              color: const Color(0xFF10B981),
+              color: context.colors.chartReceived,
               width: 10,
               borderRadius: BorderRadius.circular(2),
             ),
             BarChartRodData(
               toY: exp,
-              color: const Color(0xFFEF4444),
+              color: context.colors.chartExpenses,
               width: 10,
               borderRadius: BorderRadius.circular(2),
             ),
@@ -1571,7 +1640,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
             style: TextStyle(
               fontSize: 10.sp(context),
               fontWeight: FontWeight.bold,
-              color: AppColors.secondaryText,
+              color: context.colors.secondaryText,
             ),
           ),
         );
@@ -1583,12 +1652,12 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
 
   Widget _buildActivitiesList() {
     if (_recentActivities.isEmpty) {
-      return const SizedBox(
+      return SizedBox(
         height: 180,
         child: Center(
           child: Text(
             'لا توجد أنشطة مسجلة بعد',
-            style: TextStyle(color: AppColors.secondaryText),
+            style: TextStyle(color: context.colors.secondaryText),
           ),
         ),
       );
@@ -1599,7 +1668,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
       physics: const NeverScrollableScrollPhysics(),
       itemCount: _recentActivities.length,
       separatorBuilder: (context, index) =>
-          const Divider(height: 12, color: AppColors.background),
+          Divider(height: 12, color: context.colors.background),
       itemBuilder: (context, index) {
         final act = _recentActivities[index];
         final isBooking = act.type == 'booking';
@@ -1608,11 +1677,11 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
           children: [
             CircleAvatar(
               backgroundColor: isBooking
-                  ? const Color(0xFFECFDF5)
-                  : const Color(0xFFFEF2F2),
+                  ? context.colors.activityBookingSurface
+                  : context.colors.activityExpenseSurface,
               foregroundColor: isBooking
-                  ? const Color(0xFF10B981)
-                  : const Color(0xFFEF4444),
+                  ? context.colors.chartReceived
+                  : context.colors.chartExpenses,
               radius: 18,
               child: Icon(
                 isBooking ? Icons.vpn_key_outlined : Icons.receipt_long,
@@ -1631,7 +1700,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 13.sp(context),
-                      color: AppColors.heading,
+                      color: context.colors.heading,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -1639,7 +1708,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                     act.date,
                     style: TextStyle(
                       fontSize: 10.sp(context),
-                      color: AppColors.secondaryText,
+                      color: context.colors.secondaryText,
                     ),
                   ),
                 ],
@@ -1649,16 +1718,16 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
             Flexible(
               child: Text(
                 isBooking
-                    ? '+${MoneyInput.format(act.amount, fractionDigits: 0)}'
-                    : '-${MoneyInput.format(act.amount, fractionDigits: 0)}',
+                    ? '+${Money.format(act.amount)}'
+                    : '-${Money.format(act.amount)}',
                 textAlign: TextAlign.end,
                 style: tabularAmountStyle(
                   TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 13.sp(context),
                     color: isBooking
-                        ? const Color(0xFF10B981)
-                        : const Color(0xFFEF4444),
+                        ? context.colors.chartReceived
+                        : context.colors.chartExpenses,
                   ),
                 ),
               ),

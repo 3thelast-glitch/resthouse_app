@@ -5,6 +5,7 @@ import '../utils/responsive.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../database_helper.dart';
 import '../services/financial_summary_service.dart';
+import '../utils/money.dart';
 import '../utils/money_input.dart';
 import '../utils/phone_layout.dart';
 import '../widgets/money_amount_field.dart';
@@ -197,10 +198,10 @@ class _FinancePageState extends State<FinancePage> {
 
   Map<String, Color> _getCategoryColors() {
     return {
-      'راتب عامل': const Color(0xFF3B82F6), // Blue
-      'فواتير كهرباء وماء': const Color(0xFFF59E0B), // Orange
-      'صيانة': const Color(0xFFEF4444), // Red
-      'مصاريف تشغيلية أخرى': const Color(0xFF10B981), // Green
+      'راتب عامل': context.colors.categorySalary,
+      'فواتير كهرباء وماء': context.colors.categoryUtilities,
+      'صيانة': context.colors.categoryMaintenance,
+      'مصاريف تشغيلية أخرى': context.colors.categoryOther,
     };
   }
 
@@ -377,10 +378,10 @@ class _FinancePageState extends State<FinancePage> {
               const SizedBox(height: 16),
               Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.calendar_today,
                     size: 20,
-                    color: AppColors.secondaryText,
+                    color: context.colors.secondaryText,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -419,9 +420,9 @@ class _FinancePageState extends State<FinancePage> {
 
                 if (desc.isEmpty) {
                   ScaffoldMessenger.of(dialogContext).showSnackBar(
-                    const SnackBar(
+                    SnackBar(
                       content: Text('الرجاء إدخال وصف للمصروف'),
-                      backgroundColor: AppColors.errorText,
+                      backgroundColor: context.colors.errorText,
                     ),
                   );
                   return;
@@ -447,8 +448,8 @@ class _FinancePageState extends State<FinancePage> {
                 );
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
+                backgroundColor: context.colors.primary,
+                foregroundColor: context.colors.onPrimary,
               ),
               child: const Text('إضافة'),
             ),
@@ -549,10 +550,10 @@ class _FinancePageState extends State<FinancePage> {
               const SizedBox(height: 16),
               Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.calendar_today,
                     size: 20,
-                    color: AppColors.secondaryText,
+                    color: context.colors.secondaryText,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -591,9 +592,9 @@ class _FinancePageState extends State<FinancePage> {
 
                 if (desc.isEmpty) {
                   ScaffoldMessenger.of(dialogContext).showSnackBar(
-                    const SnackBar(
+                    SnackBar(
                       content: Text('الرجاء إدخال وصف للمصروف'),
-                      backgroundColor: AppColors.errorText,
+                      backgroundColor: context.colors.errorText,
                     ),
                   );
                   return;
@@ -620,8 +621,8 @@ class _FinancePageState extends State<FinancePage> {
                 );
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
+                backgroundColor: context.colors.primary,
+                foregroundColor: context.colors.onPrimary,
               ),
               child: const Text('حفظ التعديلات'),
             ),
@@ -653,9 +654,9 @@ class _FinancePageState extends State<FinancePage> {
                 const SnackBar(content: Text('تم حذف المصروف بنجاح')),
               );
             },
-            child: const Text(
+            child: Text(
               'حذف',
-              style: TextStyle(color: AppColors.errorText),
+              style: TextStyle(color: context.colors.errorText),
             ),
           ),
         ],
@@ -682,7 +683,7 @@ class _FinancePageState extends State<FinancePage> {
 
     return catTotals.entries.map((entry) {
       final percentage = totalExp > 0 ? (entry.value / totalExp) * 100 : 0.0;
-      final color = colorsMap[entry.key] ?? AppColors.fieldBorder;
+      final color = colorsMap[entry.key] ?? context.colors.fieldBorder;
       return PieChartSectionData(
         color: color,
         value: entry.value,
@@ -691,7 +692,7 @@ class _FinancePageState extends State<FinancePage> {
         titleStyle: TextStyle(
           fontSize: 10.sp(context),
           fontWeight: FontWeight.bold,
-          color: Colors.white,
+          color: context.colors.pieLabel,
         ),
       );
     }).toList();
@@ -705,7 +706,7 @@ class _FinancePageState extends State<FinancePage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisAlignment: MainAxisAlignment.center,
       children: catTotals.entries.map((entry) {
-        final color = colorsMap[entry.key] ?? AppColors.fieldBorder;
+        final color = colorsMap[entry.key] ?? context.colors.fieldBorder;
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 3),
           child: Row(
@@ -718,11 +719,11 @@ class _FinancePageState extends State<FinancePage> {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  '${entry.key}: ${MoneyInput.format(entry.value, fractionDigits: 0, withCurrency: true)}',
+                  '${entry.key}: ${Money.format(entry.value, withCurrency: true)}',
                   style: TextStyle(
                     fontSize: 11.sp(context),
                     fontWeight: FontWeight.w600,
-                    color: AppColors.secondaryText,
+                    color: context.colors.secondaryText,
                   ),
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -755,20 +756,20 @@ class _FinancePageState extends State<FinancePage> {
         barRods: [
           BarChartRodData(
             toY: received,
-            color: const Color(0xFF10B981),
+            color: context.colors.chartReceived,
             width: sortedMonths.length > 6 ? 6 : 12,
             borderRadius: BorderRadius.circular(2),
           ),
           BarChartRodData(
             toY: exp,
-            color: const Color(0xFFEF4444),
+            color: context.colors.chartExpenses,
             width: sortedMonths.length > 6 ? 6 : 12,
             borderRadius: BorderRadius.circular(2),
           ),
           if (!_cashBasisChart)
             BarChartRodData(
               toY: bookings,
-              color: const Color(0xFF94A3B8),
+              color: context.colors.chartBookings,
               width: sortedMonths.length > 6 ? 4 : 8,
               borderRadius: BorderRadius.circular(2),
             ),
@@ -797,13 +798,13 @@ class _FinancePageState extends State<FinancePage> {
         barRods: [
           BarChartRodData(
             toY: summary1.monthlyNetReceived[monthKey(_selectedYear, m)] ?? 0.0,
-            color: const Color(0xFF10B981),
+            color: context.colors.chartReceived,
             width: 5,
             borderRadius: BorderRadius.circular(1),
           ),
           BarChartRodData(
             toY: summary1.monthlyExpenses[monthKey(_selectedYear, m)] ?? 0.0,
-            color: const Color(0xFFEF4444),
+            color: context.colors.chartExpenses,
             width: 5,
             borderRadius: BorderRadius.circular(1),
           ),
@@ -811,13 +812,13 @@ class _FinancePageState extends State<FinancePage> {
             toY:
                 summary2.monthlyNetReceived[monthKey(_comparisonYear, m)] ??
                 0.0,
-            color: const Color(0xFF60A5FA),
+            color: context.colors.chartComparisonBReceived,
             width: 5,
             borderRadius: BorderRadius.circular(1),
           ),
           BarChartRodData(
             toY: summary2.monthlyExpenses[monthKey(_comparisonYear, m)] ?? 0.0,
-            color: AppColors.warningText,
+            color: context.colors.chartComparisonBExpenses,
             width: 5,
             borderRadius: BorderRadius.circular(1),
           ),
@@ -850,7 +851,7 @@ class _FinancePageState extends State<FinancePage> {
           style: TextStyle(
             fontSize: 9.sp(context),
             fontWeight: FontWeight.bold,
-            color: AppColors.secondaryText,
+            color: context.colors.secondaryText,
           ),
         ),
       );
@@ -888,28 +889,28 @@ class _FinancePageState extends State<FinancePage> {
               style: TextStyle(
                 fontSize: 18.sp(context),
                 fontWeight: FontWeight.bold,
-                color: AppColors.heading,
+                color: context.colors.heading,
               ),
             ),
             // Year dropdown
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
               decoration: BoxDecoration(
-                color: AppColors.primary.withAlpha(20),
+                color: context.colors.primary.withAlpha(20),
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppColors.primary.withAlpha(60)),
+                border: Border.all(color: context.colors.primary.withAlpha(60)),
               ),
               child: DropdownButtonHideUnderline(
                 child: DropdownButton<int>(
                   value: _selectedYear,
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.keyboard_arrow_down,
-                    color: AppColors.primary,
+                    color: context.colors.primary,
                     size: 20,
                   ),
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
-                    color: AppColors.primary,
+                    color: context.colors.primary,
                     fontSize: 14.sp(context),
                   ),
                   items: _getYearRange().map((year) {
@@ -939,19 +940,19 @@ class _FinancePageState extends State<FinancePage> {
                   fontWeight: FontWeight.bold,
                   fontSize: 12.sp(context),
                   color: _showComparison
-                      ? Colors.white
-                      : const Color(0xFF6366F1),
+                      ? context.colors.onPrimary
+                      : context.colors.comparisonAccent,
                 ),
               ),
               avatar: Icon(
                 Icons.compare_arrows,
                 size: 16,
-                color: _showComparison ? Colors.white : const Color(0xFF6366F1),
+                color: _showComparison ? context.colors.onPrimary : context.colors.comparisonAccent,
               ),
               selected: _showComparison,
-              selectedColor: const Color(0xFF6366F1),
-              backgroundColor: const Color(0xFF6366F1).withAlpha(20),
-              checkmarkColor: Colors.white,
+              selectedColor: context.colors.comparisonAccent,
+              backgroundColor: context.colors.comparisonAccent.withAlpha(20),
+              checkmarkColor: context.colors.onPrimary,
               onSelected: (val) {
                 setState(() {
                   _showComparison = val;
@@ -964,7 +965,7 @@ class _FinancePageState extends State<FinancePage> {
                 'مقابل',
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
-                  color: AppColors.secondaryText,
+                  color: context.colors.secondaryText,
                   fontSize: 12.sp(context),
                 ),
               ),
@@ -975,23 +976,23 @@ class _FinancePageState extends State<FinancePage> {
                   vertical: 2,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF6366F1).withAlpha(20),
+                  color: context.colors.comparisonAccent.withAlpha(20),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                    color: const Color(0xFF6366F1).withAlpha(60),
+                    color: context.colors.comparisonAccent.withAlpha(60),
                   ),
                 ),
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<int>(
                     value: _comparisonYear,
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.keyboard_arrow_down,
-                      color: Color(0xFF6366F1),
+                      color: context.colors.comparisonAccent,
                       size: 20,
                     ),
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
-                      color: const Color(0xFF6366F1),
+                      color: context.colors.comparisonAccent,
                       fontSize: 14.sp(context),
                     ),
                     items: _getYearRange().map((year) {
@@ -1031,14 +1032,14 @@ class _FinancePageState extends State<FinancePage> {
                       fontWeight: FontWeight.bold,
                       fontSize: 12.sp(context),
                       color: _fullYearSelected
-                          ? Colors.white
-                          : AppColors.primary,
+                          ? context.colors.onPrimary
+                          : context.colors.primary,
                     ),
                   ),
                   selected: _fullYearSelected,
-                  selectedColor: AppColors.primary,
-                  backgroundColor: AppColors.primary.withAlpha(15),
-                  checkmarkColor: Colors.white,
+                  selectedColor: context.colors.primary,
+                  backgroundColor: context.colors.primary.withAlpha(15),
+                  checkmarkColor: context.colors.onPrimary,
                   onSelected: (val) {
                     setState(() {
                       _fullYearSelected = val;
@@ -1085,14 +1086,14 @@ class _FinancePageState extends State<FinancePage> {
                         fontWeight: FontWeight.bold,
                         fontSize: 11.sp(context),
                         color: isSelected
-                            ? Colors.white
-                            : AppColors.secondaryText,
+                            ? context.colors.onPrimary
+                            : context.colors.secondaryText,
                       ),
                     ),
                     selected: isSelected,
-                    selectedColor: AppColors.primary,
-                    backgroundColor: AppColors.background,
-                    checkmarkColor: Colors.white,
+                    selectedColor: context.colors.primary,
+                    backgroundColor: context.colors.background,
+                    checkmarkColor: context.colors.onPrimary,
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     visualDensity: VisualDensity.compact,
                     onSelected: _fullYearSelected
@@ -1123,7 +1124,7 @@ class _FinancePageState extends State<FinancePage> {
   Widget build(BuildContext context) {
     if (_loadError != null) {
       return Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: context.colors.background,
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1140,10 +1141,10 @@ class _FinancePageState extends State<FinancePage> {
       );
     }
     if (!_isLoaded) {
-      return const Scaffold(
-        backgroundColor: AppColors.background,
+      return Scaffold(
+        backgroundColor: context.colors.background,
         body: Center(
-          child: CircularProgressIndicator(color: AppColors.primary),
+          child: CircularProgressIndicator(color: context.colors.primary),
         ),
       );
     }
@@ -1155,7 +1156,7 @@ class _FinancePageState extends State<FinancePage> {
         _allRefunds.isNotEmpty ||
         _allDepositEvents.isNotEmpty;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.colors.background,
       // [تعديل] تم تغليف المحتوى الرئيسي بـ SingleChildScrollView للسماح بالتمرير على الشاشات الصغيرة
       body: LayoutBuilder(
         builder: (context, constraints) {
@@ -1183,16 +1184,16 @@ class _FinancePageState extends State<FinancePage> {
 
   Widget _buildFinancialEmptyState() {
     return Card(
-      color: Colors.white,
+      color: context.colors.surface,
       elevation: 1,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 52),
         child: Column(
           children: [
-            const Icon(
+            Icon(
               Icons.account_balance_wallet_outlined,
-              color: AppColors.primary,
+              color: context.colors.primary,
               size: 52,
             ),
             const SizedBox(height: 16),
@@ -1202,7 +1203,7 @@ class _FinancePageState extends State<FinancePage> {
               style: TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 18.sp(context),
-                color: AppColors.heading,
+                color: context.colors.heading,
               ),
             ),
             const SizedBox(height: 8),
@@ -1210,7 +1211,7 @@ class _FinancePageState extends State<FinancePage> {
               'أضف حجزًا من شاشة الحجوزات أو سجّل أول مصروف. ستظهر التقارير والمقارنات تلقائيًا بعد حفظ بياناتك.',
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: AppColors.secondaryText,
+                color: context.colors.secondaryText,
                 height: 1.5,
                 fontSize: 13.sp(context),
               ),
@@ -1221,8 +1222,8 @@ class _FinancePageState extends State<FinancePage> {
               icon: const Icon(Icons.add_circle_outline),
               label: const Text('تسجيل أول مصروف'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
+                backgroundColor: context.colors.primary,
+                foregroundColor: context.colors.onPrimary,
               ),
             ),
           ],
@@ -1234,11 +1235,11 @@ class _FinancePageState extends State<FinancePage> {
   Widget _buildSubTabSelector() {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(12),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withAlpha(10),
+            color: context.colors.shadow,
             blurRadius: 4,
             offset: const Offset(0, 2),
           ),
@@ -1255,7 +1256,7 @@ class _FinancePageState extends State<FinancePage> {
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 decoration: BoxDecoration(
                   color: _activeTab == 0
-                      ? AppColors.primary
+                      ? context.colors.primary
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(8),
                 ),
@@ -1264,8 +1265,8 @@ class _FinancePageState extends State<FinancePage> {
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: _activeTab == 0
-                        ? Colors.white
-                        : AppColors.secondaryText,
+                        ? context.colors.onPrimary
+                        : context.colors.secondaryText,
                     fontWeight: FontWeight.bold,
                     fontSize: 14.sp(context),
                   ),
@@ -1281,7 +1282,7 @@ class _FinancePageState extends State<FinancePage> {
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 decoration: BoxDecoration(
                   color: _activeTab == 1
-                      ? AppColors.primary
+                      ? context.colors.primary
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(8),
                 ),
@@ -1290,8 +1291,8 @@ class _FinancePageState extends State<FinancePage> {
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: _activeTab == 1
-                        ? Colors.white
-                        : AppColors.secondaryText,
+                        ? context.colors.onPrimary
+                        : context.colors.secondaryText,
                     fontWeight: FontWeight.bold,
                     fontSize: 14.sp(context),
                   ),
@@ -1309,12 +1310,12 @@ class _FinancePageState extends State<FinancePage> {
     final netIncome = _netCash;
     final bookingsDetails = <String>[
       if (_pendingBookingsValue > 0)
-        'منها ${MoneyInput.format(_pendingBookingsValue, fractionDigits: 0, withCurrency: true)} حجوزات قيد الانتظار',
+        'منها ${Money.format(_pendingBookingsValue, withCurrency: true)} حجوزات قيد الانتظار',
     ];
     final outstandingDetails = <String>[
       if (_pendingOutstanding > 0)
-        'منه ${MoneyInput.format(_pendingOutstanding, fractionDigits: 0, withCurrency: true)} على حجوزات قيد الانتظار',
-      'إجمالي المتبقي لكل الفترات: ${MoneyInput.format(_outstandingAllPeriods, fractionDigits: 0, withCurrency: true)}',
+        'منه ${Money.format(_pendingOutstanding, withCurrency: true)} على حجوزات قيد الانتظار',
+      'إجمالي المتبقي لكل الفترات: ${Money.format(_outstandingAllPeriods, withCurrency: true)}',
     ];
     final netCaption = _deductedDeposits > 0 && _refundsTotal > 0
         ? 'المقبوض ناقص المسترد زائد خصومات التأمين ناقص المصروفات'
@@ -1332,8 +1333,8 @@ class _FinancePageState extends State<FinancePage> {
         _buildCard(
           'الصافي بعد المصروفات',
           netIncome,
-          AppColors.netTeal,
-          Icons.account_balance,
+          context.colors.netTeal,
+          Icons.account_balance_wallet,
           caption: netCaption,
         ),
         const SizedBox(height: 12),
@@ -1341,18 +1342,18 @@ class _FinancePageState extends State<FinancePage> {
           _buildCard(
             'المقبوض',
             _received,
-            AppColors.receivedEmerald,
+            context.colors.receivedEmerald,
             Icons.payments_outlined,
             caption: 'حسب تاريخ الدفع، ويشمل دفعات الحجوزات الملغاة',
           ),
           _buildCard(
             'المتبقي على المستأجرين',
             _outstanding,
-            AppColors.outstandingOchre,
+            context.colors.outstandingOchre,
             Icons.pending_actions,
             caption: 'لحجوزات هذه الفترة',
             details: outstandingDetails,
-            backgroundColor: AppColors.outstandingBackground,
+            backgroundColor: context.colors.outstandingBackground,
           ),
         ),
         const SizedBox(height: 12),
@@ -1360,16 +1361,16 @@ class _FinancePageState extends State<FinancePage> {
           _buildCard(
             'قيمة الحجوزات',
             _bookingsValue,
-            AppColors.bookingsSlate,
-            Icons.monetization_on_outlined,
+            context.colors.bookingsSlate,
+            Icons.receipt_long_outlined,
             caption: 'حسب تاريخ بداية الحجز، دون الملغاة',
             details: bookingsDetails,
           ),
           _buildCard(
             'المصروفات',
             _totalExpenses,
-            AppColors.expensesTerracotta,
-            Icons.arrow_downward,
+            context.colors.expensesTerracotta,
+            Icons.payment,
             caption: 'حسب تاريخ المصروف',
           ),
         ),
@@ -1379,14 +1380,14 @@ class _FinancePageState extends State<FinancePage> {
             _buildCard(
               'المسترد',
               _refundsTotal,
-              AppColors.errorText,
+              context.colors.errorText,
               Icons.undo,
               caption: 'حسب تاريخ الاسترداد',
             ),
             _buildCard(
               'مبالغ مخصومة من التأمين',
               _deductedDeposits,
-              AppColors.primary,
+              context.colors.primary,
               Icons.remove_circle_outline,
               caption: 'تعويض عن أضرار أو مخالفات، ويدخل في صافي النقد',
             ),
@@ -1395,7 +1396,7 @@ class _FinancePageState extends State<FinancePage> {
           _buildCard(
             'المسترد',
             _refundsTotal,
-            AppColors.errorText,
+            context.colors.errorText,
             Icons.undo,
             caption: 'حسب تاريخ الاسترداد',
           ),
@@ -1403,7 +1404,7 @@ class _FinancePageState extends State<FinancePage> {
           _buildCard(
             'مبالغ مخصومة من التأمين',
             _deductedDeposits,
-            AppColors.primary,
+            context.colors.primary,
             Icons.remove_circle_outline,
             caption: 'تعويض عن أضرار أو مخالفات، ويدخل في صافي النقد',
           ),
@@ -1417,17 +1418,17 @@ class _FinancePageState extends State<FinancePage> {
         Text(
           'إجمالي النقد لديك = الصافي بعد المصروفات + تأمينات العملاء',
           style: TextStyle(
-            color: AppColors.secondaryText,
+            color: context.colors.secondaryText,
             fontSize: 12.sp(context),
             height: 1.45,
           ),
         ),
         const SizedBox(height: 4),
         Text(
-          '${MoneyInput.format(_totalCashOnHand, fractionDigits: 0)} = ${MoneyInput.format(_netCash, fractionDigits: 0)} + ${MoneyInput.format(_totalSecurityDeposit, fractionDigits: 0)}',
+          '${Money.format(_totalCashOnHand)} = ${Money.format(_netCash)} + ${Money.format(_totalSecurityDeposit)}',
           style: tabularAmountStyle(
             TextStyle(
-              color: AppColors.text,
+              color: context.colors.text,
               fontSize: 13.sp(context),
               fontWeight: FontWeight.bold,
             ),
@@ -1437,7 +1438,7 @@ class _FinancePageState extends State<FinancePage> {
         Text(
           'قد تُدفع مبالغ الحجز في شهر مختلف عن شهر بدايته، لذلك قد لا يساوي المقبوض والمتبقي قيمة الحجوزات في الفترة نفسها.',
           style: TextStyle(
-            color: AppColors.secondaryText,
+            color: context.colors.secondaryText,
             fontSize: 12.sp(context),
             height: 1.45,
           ),
@@ -1510,9 +1511,9 @@ class _FinancePageState extends State<FinancePage> {
       'ديسمبر',
     ];
     return Card(
-      color: Colors.white,
+      color: context.colors.surface,
       elevation: 2,
-      shadowColor: Colors.black.withAlpha(13),
+      shadowColor: context.colors.dropShadow,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -1524,18 +1525,18 @@ class _FinancePageState extends State<FinancePage> {
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                const Icon(Icons.compare_arrows, color: AppColors.primary),
+                Icon(Icons.compare_arrows, color: context.colors.primary),
                 Text(
                   'تحديد خيارات المقارنة',
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 16.sp(context),
-                    color: AppColors.heading,
+                    color: context.colors.heading,
                   ),
                 ),
                 Container(
                   decoration: BoxDecoration(
-                    color: AppColors.background,
+                    color: context.colors.background,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   padding: const EdgeInsets.all(2),
@@ -1554,11 +1555,11 @@ class _FinancePageState extends State<FinancePage> {
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
-                    const Text(
+                    Text(
                       'السنة: ',
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
-                        color: AppColors.secondaryText,
+                        color: context.colors.secondaryText,
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -1575,11 +1576,11 @@ class _FinancePageState extends State<FinancePage> {
                       },
                     ),
                     const SizedBox(width: 24),
-                    const Text(
+                    Text(
                       'الشهر الأول: ',
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
-                        color: AppColors.secondaryText,
+                        color: context.colors.secondaryText,
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -1592,11 +1593,11 @@ class _FinancePageState extends State<FinancePage> {
                       },
                     ),
                     const SizedBox(width: 24),
-                    const Text(
+                    Text(
                       'الشهر الثاني: ',
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
-                        color: AppColors.secondaryText,
+                        color: context.colors.secondaryText,
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -1614,11 +1615,11 @@ class _FinancePageState extends State<FinancePage> {
             ] else ...[
               Row(
                 children: [
-                  const Text(
+                  Text(
                     'السنة الأولى: ',
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
-                      color: AppColors.secondaryText,
+                      color: context.colors.secondaryText,
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -1635,11 +1636,11 @@ class _FinancePageState extends State<FinancePage> {
                     },
                   ),
                   const SizedBox(width: 32),
-                  const Text(
+                  Text(
                     'السنة الثانية: ',
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
-                      color: AppColors.secondaryText,
+                      color: context.colors.secondaryText,
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -1672,13 +1673,13 @@ class _FinancePageState extends State<FinancePage> {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.primary : Colors.transparent,
+          color: isSelected ? context.colors.primary : Colors.transparent,
           borderRadius: BorderRadius.circular(6),
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: isSelected ? Colors.white : AppColors.secondaryText,
+            color: isSelected ? context.colors.onPrimary : context.colors.secondaryText,
             fontWeight: FontWeight.bold,
             fontSize: 12.sp(context),
           ),
@@ -1696,17 +1697,17 @@ class _FinancePageState extends State<FinancePage> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
       decoration: BoxDecoration(
-        color: AppColors.primary.withAlpha(15),
+        color: context.colors.primary.withAlpha(15),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.primary.withAlpha(40)),
+        border: Border.all(color: context.colors.primary.withAlpha(40)),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<T>(
           value: value,
-          icon: const Icon(Icons.arrow_drop_down, color: AppColors.primary),
+          icon: Icon(Icons.arrow_drop_down, color: context.colors.primary),
           style: TextStyle(
             fontWeight: FontWeight.bold,
-            color: AppColors.primary,
+            color: context.colors.primary,
             fontSize: 13.sp(context),
           ),
           items: items.map((item) {
@@ -1744,13 +1745,13 @@ class _FinancePageState extends State<FinancePage> {
         barRods: [
           BarChartRodData(
             toY: dataA['revenue']!,
-            color: const Color(0xFF10B981),
+            color: context.colors.chartReceived,
             width: 14,
             borderRadius: BorderRadius.circular(3),
           ),
           BarChartRodData(
             toY: dataA['expenses']!,
-            color: const Color(0xFFEF4444),
+            color: context.colors.chartExpenses,
             width: 14,
             borderRadius: BorderRadius.circular(3),
           ),
@@ -1761,13 +1762,13 @@ class _FinancePageState extends State<FinancePage> {
         barRods: [
           BarChartRodData(
             toY: dataB['revenue']!,
-            color: const Color(0xFF3B82F6),
+            color: context.colors.chartAdvancedBReceived,
             width: 14,
             borderRadius: BorderRadius.circular(3),
           ),
           BarChartRodData(
             toY: dataB['expenses']!,
-            color: const Color(0xFFF59E0B),
+            color: context.colors.chartAdvancedBExpenses,
             width: 14,
             borderRadius: BorderRadius.circular(3),
           ),
@@ -1779,7 +1780,14 @@ class _FinancePageState extends State<FinancePage> {
       BarChartData(
         alignment: BarChartAlignment.spaceAround,
         maxY: maxBarHeight,
-        barTouchData: const BarTouchData(enabled: true),
+        barTouchData: context.colors.isDark
+            ? BarTouchData(
+                enabled: true,
+                touchTooltipData: BarTouchTooltipData(
+                  getTooltipColor: (_) => context.colors.chartTooltip,
+                ),
+              )
+            : const BarTouchData(enabled: true),
         titlesData: FlTitlesData(
           show: true,
           topTitles: const AxisTitles(
@@ -1788,8 +1796,25 @@ class _FinancePageState extends State<FinancePage> {
           rightTitles: const AxisTitles(
             sideTitles: SideTitles(showTitles: false),
           ),
-          leftTitles: const AxisTitles(
-            sideTitles: SideTitles(showTitles: true, reservedSize: 45),
+          leftTitles: AxisTitles(
+            sideTitles: context.colors.isDark
+                ? SideTitles(
+                    showTitles: true,
+                    reservedSize: 45,
+                    getTitlesWidget: (value, meta) {
+                      return SideTitleWidget(
+                        meta: meta,
+                        child: Text(
+                          meta.formattedValue,
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: context.colors.chartAxis,
+                          ),
+                        ),
+                      );
+                    },
+                  )
+                : const SideTitles(showTitles: true, reservedSize: 45),
           ),
           bottomTitles: AxisTitles(
             sideTitles: SideTitles(
@@ -1803,6 +1828,9 @@ class _FinancePageState extends State<FinancePage> {
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 10.sp(context),
+                        color: context.colors.isDark
+                            ? context.colors.chartAxis
+                            : null,
                       ),
                     ),
                   );
@@ -1814,6 +1842,9 @@ class _FinancePageState extends State<FinancePage> {
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 10.sp(context),
+                        color: context.colors.isDark
+                            ? context.colors.chartAxis
+                            : null,
                       ),
                     ),
                   );
@@ -1824,7 +1855,16 @@ class _FinancePageState extends State<FinancePage> {
           ),
         ),
         borderData: FlBorderData(show: false),
-        gridData: const FlGridData(show: true, drawVerticalLine: false),
+        gridData: context.colors.isDark
+            ? FlGridData(
+                show: true,
+                drawVerticalLine: false,
+                getDrawingHorizontalLine: (value) => FlLine(
+                  color: context.colors.chartGrid,
+                  strokeWidth: 1,
+                ),
+              )
+            : const FlGridData(show: true, drawVerticalLine: false),
         barGroups: groups,
       ),
     );
@@ -1842,15 +1882,15 @@ class _FinancePageState extends State<FinancePage> {
           'قيمة الحجوزات',
           dataA['revenue']!,
           dataB['revenue']!,
-          AppColors.bookingsSlate,
-          Icons.monetization_on_outlined,
+          context.colors.bookingsSlate,
+          Icons.receipt_long_outlined,
         ),
         const SizedBox(height: 12),
         _buildComparisonRow(
           'المقبوض',
           dataA['received'] ?? 0.0,
           dataB['received'] ?? 0.0,
-          AppColors.receivedEmerald,
+          context.colors.receivedEmerald,
           Icons.payments_outlined,
         ),
         const SizedBox(height: 12),
@@ -1858,7 +1898,7 @@ class _FinancePageState extends State<FinancePage> {
           'المتبقي',
           dataA['outstanding'] ?? 0.0,
           dataB['outstanding'] ?? 0.0,
-          AppColors.outstandingOchre,
+          context.colors.outstandingOchre,
           Icons.pending_actions,
         ),
         const SizedBox(height: 12),
@@ -1866,7 +1906,7 @@ class _FinancePageState extends State<FinancePage> {
           'تأمينات العملاء لديك',
           dataA['security'] ?? 0.0,
           dataB['security'] ?? 0.0,
-          AppColors.primaryPressed,
+          context.colors.primaryPressed,
           Icons.security_outlined,
         ),
         const SizedBox(height: 12),
@@ -1874,23 +1914,23 @@ class _FinancePageState extends State<FinancePage> {
           'إجمالي المصروفات',
           dataA['expenses']!,
           dataB['expenses']!,
-          AppColors.expensesTerracotta,
-          Icons.arrow_downward,
+          context.colors.expensesTerracotta,
+          Icons.payment,
         ),
         const SizedBox(height: 12),
         _buildComparisonRow(
           'الصافي بعد المصروفات',
           dataA['net']!,
           dataB['net']!,
-          AppColors.netTeal,
-          Icons.account_balance,
+          context.colors.netTeal,
+          Icons.account_balance_wallet,
         ),
         const SizedBox(height: 12),
         _buildComparisonRow(
           'عدد الحجوزات',
           dataA['bookings']!,
           dataB['bookings']!,
-          Colors.indigo,
+          context.colors.indigoAccent,
           Icons.calendar_month,
           isCurrency: false,
         ),
@@ -1910,31 +1950,31 @@ class _FinancePageState extends State<FinancePage> {
     final percentDiff = valA > 0 ? (diff / valA) * 100 : 0.0;
 
     String diffText = '';
-    Color diffColor = AppColors.secondaryText;
+    Color diffColor = context.colors.secondaryText;
     IconData diffIcon = Icons.remove;
 
     String formatCompare(double value) => isCurrency
-        ? MoneyInput.format(value, fractionDigits: 0, withCurrency: true)
+        ? Money.format(value, withCurrency: true)
         : value.toStringAsFixed(0);
 
     if (diff > 0) {
       diffText =
           '+${formatCompare(diff)} (${percentDiff.toStringAsFixed(1)}%)';
-      diffColor = AppColors.successText;
+      diffColor = context.colors.successText;
       diffIcon = Icons.trending_up;
     } else if (diff < 0) {
       diffText =
           '${formatCompare(diff)} (${percentDiff.toStringAsFixed(1)}%)';
-      diffColor = AppColors.errorText;
+      diffColor = context.colors.errorText;
       diffIcon = Icons.trending_down;
     } else {
       diffText = 'لا يوجد اختلاف (0%)';
-      diffColor = AppColors.secondaryText;
+      diffColor = context.colors.secondaryText;
       diffIcon = Icons.trending_flat;
     }
 
     return Card(
-      color: Colors.white,
+      color: context.colors.surface,
       elevation: 1,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Padding(
@@ -1956,7 +1996,7 @@ class _FinancePageState extends State<FinancePage> {
                   Text(
                     title,
                     style: TextStyle(
-                      color: AppColors.secondaryText,
+                      color: context.colors.secondaryText,
                       fontSize: 11.sp(context),
                       fontWeight: FontWeight.bold,
                     ),
@@ -1976,9 +2016,9 @@ class _FinancePageState extends State<FinancePage> {
                           ),
                         ),
                       ),
-                      const Text(
-                        '➔',
-                        style: TextStyle(color: AppColors.secondaryText),
+                      Text(
+                        '–',
+                        style: TextStyle(color: context.colors.secondaryText),
                       ),
                       Text(
                         formatCompare(valB),
@@ -2042,39 +2082,39 @@ class _FinancePageState extends State<FinancePage> {
 
     String title = '';
     String description = '';
-    Color highlightColor = AppColors.secondaryText;
+    Color highlightColor = context.colors.secondaryText;
 
     if (netDiff > 0) {
       title = 'أداء مالي أفضل لـ $labelB';
       description =
-          'حقق $labelB صافياً بعد المصروفات أعلى بقيمة ${MoneyInput.format(netDiff, fractionDigits: 0, withCurrency: true)} مقارنة بـ $labelA. ';
+          'حقق $labelB صافياً بعد المصروفات أعلى بقيمة ${Money.format(netDiff, withCurrency: true)} مقارنة بـ $labelA. ';
       if (revDiff > 0) {
         description +=
-            'وكان هذا الارتفاع مدفوعاً بزيادة قيمة الحجوزات بقيمة ${MoneyInput.format(revDiff, fractionDigits: 0, withCurrency: true)}. ';
+            'وكان هذا الارتفاع مدفوعاً بزيادة قيمة الحجوزات بقيمة ${Money.format(revDiff, withCurrency: true)}. ';
       }
       if (expDiff < 0) {
         description +=
-            'بالإضافة إلى نجاحك في خفض المصروفات التشغيلية بقيمة ${MoneyInput.format(-expDiff, fractionDigits: 0, withCurrency: true)}. ';
+            'بالإضافة إلى نجاحك في خفض المصروفات التشغيلية بقيمة ${Money.format(-expDiff, withCurrency: true)}. ';
       }
-      highlightColor = AppColors.primary;
+      highlightColor = context.colors.primary;
     } else if (netDiff < 0) {
       title = 'أداء مالي أفضل لـ $labelA';
       description =
-          'حقق $labelA صافياً بعد المصروفات أعلى بقيمة ${MoneyInput.format(-netDiff, fractionDigits: 0, withCurrency: true)} مقارنة بـ $labelB. ';
+          'حقق $labelA صافياً بعد المصروفات أعلى بقيمة ${Money.format(-netDiff, withCurrency: true)} مقارنة بـ $labelB. ';
       if (revDiff < 0) {
         description +=
-            'حيث انخفضت قيمة الحجوزات في $labelB بقيمة ${MoneyInput.format(-revDiff, fractionDigits: 0, withCurrency: true)}. ';
+            'حيث انخفضت قيمة الحجوزات في $labelB بقيمة ${Money.format(-revDiff, withCurrency: true)}. ';
       }
       if (expDiff > 0) {
         description +=
-            'بالإضافة إلى ارتفاع المصاريف التشغيلية في $labelB بقيمة ${MoneyInput.format(expDiff, fractionDigits: 0, withCurrency: true)}. ';
+            'بالإضافة إلى ارتفاع المصاريف التشغيلية في $labelB بقيمة ${Money.format(expDiff, withCurrency: true)}. ';
       }
-      highlightColor = AppColors.errorText;
+      highlightColor = context.colors.errorText;
     } else {
       title = 'أداء مالي متطابق';
       description =
           'لا يوجد اختلاف في الصافي بعد المصروفات بين الفترتين المحددتين. ';
-      highlightColor = AppColors.secondaryText;
+      highlightColor = context.colors.secondaryText;
     }
 
     return Card(
@@ -2109,7 +2149,7 @@ class _FinancePageState extends State<FinancePage> {
               description,
               style: TextStyle(
                 fontSize: 13.sp(context),
-                color: AppColors.text,
+                color: context.colors.text,
                 height: 1.5,
               ),
             ),
@@ -2159,9 +2199,9 @@ class _FinancePageState extends State<FinancePage> {
     final insights = _buildComparisonInsights(dataA, dataB, labelA, labelB);
 
     final chartWidget = Card(
-      color: Colors.white,
+      color: context.colors.surface,
       elevation: 2,
-      shadowColor: Colors.black.withAlpha(13),
+      shadowColor: context.colors.dropShadow,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Padding(
         padding: const EdgeInsets.all(20),
@@ -2173,7 +2213,7 @@ class _FinancePageState extends State<FinancePage> {
               style: TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 15.sp(context),
-                color: AppColors.heading,
+                color: context.colors.heading,
               ),
               textAlign: TextAlign.center,
             ),
@@ -2183,10 +2223,10 @@ class _FinancePageState extends State<FinancePage> {
               spacing: 16,
               runSpacing: 4,
               children: [
-                _buildLegendItem(const Color(0xFF10B981), 'إيرادات $labelA'),
-                _buildLegendItem(const Color(0xFFEF4444), 'مصاريف $labelA'),
-                _buildLegendItem(const Color(0xFF3B82F6), 'إيرادات $labelB'),
-                _buildLegendItem(const Color(0xFFF59E0B), 'مصاريف $labelB'),
+                _buildLegendItem(context.colors.chartReceived, 'إيرادات $labelA'),
+                _buildLegendItem(context.colors.chartExpenses, 'مصاريف $labelA'),
+                _buildLegendItem(context.colors.chartAdvancedBReceived, 'إيرادات $labelB'),
+                _buildLegendItem(context.colors.chartAdvancedBExpenses, 'مصاريف $labelB'),
               ],
             ),
             const SizedBox(height: 24),
@@ -2240,7 +2280,7 @@ class _FinancePageState extends State<FinancePage> {
 
   Widget _buildHeldDepositBanner() {
     return Material(
-      color: AppColors.warningSurface,
+      color: context.colors.warningSurface,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
@@ -2257,38 +2297,37 @@ class _FinancePageState extends State<FinancePage> {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Row(
             children: [
-              const Icon(Icons.security_outlined, color: AppColors.warningText),
+              Icon(Icons.security_outlined, color: context.colors.warningText),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'أمانة • خارج الإيرادات',
                       style: TextStyle(
-                        color: AppColors.warningText,
+                        color: context.colors.warningText,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                     Text(
                       'تأمينات العملاء لديك',
                       style: TextStyle(
-                        color: AppColors.secondaryText,
+                        color: context.colors.secondaryText,
                         fontSize: 13.sp(context),
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                     Text(
-                      MoneyInput.format(
+                      Money.format(
                         _totalSecurityDeposit,
-                        fractionDigits: 0,
                         withCurrency: true,
                       ),
                       style: tabularAmountStyle(
                         TextStyle(
                           fontSize: 16.sp(context),
                           fontWeight: FontWeight.bold,
-                          color: AppColors.text,
+                          color: context.colors.text,
                         ),
                       ),
                     ),
@@ -2296,7 +2335,7 @@ class _FinancePageState extends State<FinancePage> {
                       Text(
                         'بانتظار التسوية: $_pendingDepositCount',
                         style: TextStyle(
-                          color: AppColors.warningText,
+                          color: context.colors.warningText,
                           fontSize: 12.sp(context),
                           fontWeight: FontWeight.bold,
                         ),
@@ -2304,7 +2343,7 @@ class _FinancePageState extends State<FinancePage> {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_left, color: AppColors.warningText),
+              DisclosureChevron(color: context.colors.warningText),
             ],
           ),
         ),
@@ -2314,7 +2353,7 @@ class _FinancePageState extends State<FinancePage> {
 
   Widget _buildHeldDepositCard() {
     return Material(
-      color: AppColors.warningSurface,
+      color: context.colors.warningSurface,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -2331,9 +2370,9 @@ class _FinancePageState extends State<FinancePage> {
           padding: const EdgeInsets.all(20),
           child: Row(
             children: [
-              const CircleAvatar(
-                backgroundColor: Color(0xFFFDE68A),
-                foregroundColor: AppColors.warningText,
+              CircleAvatar(
+                backgroundColor: context.colors.depositAvatarFill,
+                foregroundColor: context.colors.warningText,
                 radius: 24,
                 child: Icon(Icons.security_outlined, size: 24),
               ),
@@ -2342,10 +2381,10 @@ class _FinancePageState extends State<FinancePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'أمانة • خارج الإيرادات',
                       style: TextStyle(
-                        color: AppColors.warningText,
+                        color: context.colors.warningText,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -2353,29 +2392,28 @@ class _FinancePageState extends State<FinancePage> {
                     Text(
                       'تأمينات العملاء لديك',
                       style: TextStyle(
-                        color: AppColors.secondaryText,
+                        color: context.colors.secondaryText,
                         fontSize: 13.sp(context),
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      MoneyInput.format(
+                      Money.format(
                         _totalSecurityDeposit,
-                        fractionDigits: 0,
                         withCurrency: true,
                       ),
                       style: TextStyle(
                         fontSize: 20.sp(context),
                         fontWeight: FontWeight.bold,
-                        color: AppColors.text,
+                        color: context.colors.text,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       'مبالغ تُرد للعملاء، وليست من دخلك',
                       style: TextStyle(
-                        color: AppColors.secondaryText,
+                        color: context.colors.secondaryText,
                         fontSize: 11.sp(context),
                         height: 1.35,
                       ),
@@ -2385,7 +2423,7 @@ class _FinancePageState extends State<FinancePage> {
                       Text(
                         'بانتظار التسوية: $_pendingDepositCount',
                         style: TextStyle(
-                          color: AppColors.warningText,
+                          color: context.colors.warningText,
                           fontSize: 11.sp(context),
                           fontWeight: FontWeight.bold,
                         ),
@@ -2394,7 +2432,7 @@ class _FinancePageState extends State<FinancePage> {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_left, color: AppColors.warningText),
+              DisclosureChevron(color: context.colors.warningText),
             ],
           ),
         ),
@@ -2430,7 +2468,7 @@ class _FinancePageState extends State<FinancePage> {
     IconData icon, {
     String? caption,
     List<String> details = const [],
-    Color backgroundColor = Colors.white,
+    Color? backgroundColor,
   }) {
     final detailsColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2438,7 +2476,7 @@ class _FinancePageState extends State<FinancePage> {
         Text(
           title,
           style: TextStyle(
-            color: AppColors.secondaryText,
+            color: context.colors.secondaryText,
             fontSize: 13.sp(context),
             fontWeight: FontWeight.bold,
           ),
@@ -2448,16 +2486,15 @@ class _FinancePageState extends State<FinancePage> {
           fit: BoxFit.scaleDown,
           alignment: AlignmentDirectional.centerStart,
           child: Text(
-            MoneyInput.format(
+            Money.format(
               amount,
-              fractionDigits: 0,
               withCurrency: true,
             ),
             style: tabularAmountStyle(
               TextStyle(
                 fontSize: 20.sp(context),
                 fontWeight: FontWeight.bold,
-                color: AppColors.text,
+                color: context.colors.text,
               ),
             ),
           ),
@@ -2467,7 +2504,7 @@ class _FinancePageState extends State<FinancePage> {
           Text(
             caption,
             style: TextStyle(
-              color: AppColors.secondaryText,
+              color: context.colors.secondaryText,
               fontSize: 11.sp(context),
               height: 1.35,
             ),
@@ -2478,7 +2515,7 @@ class _FinancePageState extends State<FinancePage> {
           Text(
             detail,
             style: TextStyle(
-              color: AppColors.secondaryText,
+              color: context.colors.secondaryText,
               fontSize: 11.sp(context),
               height: 1.35,
             ),
@@ -2493,12 +2530,20 @@ class _FinancePageState extends State<FinancePage> {
       child: Icon(icon, size: 24),
     );
 
+    final resolvedBackground = backgroundColor ?? context.colors.surface;
+    final outstandingCard =
+        resolvedBackground == context.colors.outstandingBackground;
     return Card(
-      color: backgroundColor,
+      color: resolvedBackground,
       elevation: 2,
-      shadowColor: Colors.black.withAlpha(13),
+      shadowColor: context.colors.dropShadow,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.card),
+        side: BorderSide(
+          color: outstandingCard
+              ? context.colors.outstandingBorder
+              : context.colors.divider,
+        ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(20),
@@ -2533,7 +2578,7 @@ class _FinancePageState extends State<FinancePage> {
             children: [
               Row(
                 children: [
-                  const Icon(Icons.list_alt, color: AppColors.primary),
+                  Icon(Icons.list_alt, color: context.colors.primary),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -2541,7 +2586,7 @@ class _FinancePageState extends State<FinancePage> {
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 16.sp(context),
-                        color: AppColors.heading,
+                        color: context.colors.heading,
                       ),
                     ),
                   ),
@@ -2553,8 +2598,8 @@ class _FinancePageState extends State<FinancePage> {
                 icon: const Icon(Icons.add_circle_outline, size: 18),
                 label: const Text('تسجيل مصروف جديد'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
+                  backgroundColor: context.colors.primary,
+                  foregroundColor: context.colors.onPrimary,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
                   ),
@@ -2569,7 +2614,7 @@ class _FinancePageState extends State<FinancePage> {
               Expanded(
                 child: Row(
                   children: [
-                    const Icon(Icons.list_alt, color: AppColors.primary),
+                    Icon(Icons.list_alt, color: context.colors.primary),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -2579,7 +2624,7 @@ class _FinancePageState extends State<FinancePage> {
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 16.sp(context),
-                          color: AppColors.heading,
+                          color: context.colors.heading,
                         ),
                       ),
                     ),
@@ -2591,8 +2636,8 @@ class _FinancePageState extends State<FinancePage> {
                 icon: const Icon(Icons.add_circle_outline, size: 18),
                 label: const Text('تسجيل مصروف جديد'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
+                  backgroundColor: context.colors.primary,
+                  foregroundColor: context.colors.onPrimary,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
                   ),
@@ -2610,7 +2655,7 @@ class _FinancePageState extends State<FinancePage> {
   Widget _buildChartsSection({bool isScrollable = false}) {
     if (_expenses.isEmpty && _filteredBookings.isEmpty && _received == 0) {
       return Card(
-        color: Colors.white,
+        color: context.colors.surface,
         elevation: 1,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         child: Padding(
@@ -2619,16 +2664,16 @@ class _FinancePageState extends State<FinancePage> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(
+                Icon(
                   Icons.pie_chart_outline,
                   size: 48,
-                  color: AppColors.secondaryText,
+                  color: context.colors.secondaryText,
                 ),
                 const SizedBox(height: 12),
                 Text(
                   'لا توجد عمليات مالية مسجلة للفترة المحددة',
                   style: TextStyle(
-                    color: AppColors.secondaryText,
+                    color: context.colors.secondaryText,
                     fontSize: 13.sp(context),
                   ),
                   textAlign: TextAlign.center,
@@ -2658,7 +2703,7 @@ class _FinancePageState extends State<FinancePage> {
       children: [
         Row(
           children: [
-            const Icon(Icons.analytics_outlined, color: AppColors.primary),
+            Icon(Icons.analytics_outlined, color: context.colors.primary),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -2666,7 +2711,7 @@ class _FinancePageState extends State<FinancePage> {
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 16.sp(context),
-                  color: AppColors.heading,
+                  color: context.colors.heading,
                 ),
               ),
             ),
@@ -2674,7 +2719,7 @@ class _FinancePageState extends State<FinancePage> {
         ),
         const SizedBox(height: 12),
         Card(
-          color: Colors.white,
+          color: context.colors.surface,
           elevation: 1,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
@@ -2701,7 +2746,7 @@ class _FinancePageState extends State<FinancePage> {
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 14.sp(context),
-                    color: AppColors.secondaryText,
+                    color: context.colors.secondaryText,
                   ),
                   textAlign: TextAlign.center,
                 ),
@@ -2712,7 +2757,15 @@ class _FinancePageState extends State<FinancePage> {
                     BarChartData(
                       alignment: BarChartAlignment.spaceAround,
                       maxY: maxBarHeight > 0 ? maxBarHeight : 100,
-                      barTouchData: const BarTouchData(enabled: true),
+                      barTouchData: context.colors.isDark
+                          ? BarTouchData(
+                              enabled: true,
+                              touchTooltipData: BarTouchTooltipData(
+                                getTooltipColor: (_) =>
+                                    context.colors.chartTooltip,
+                              ),
+                            )
+                          : const BarTouchData(enabled: true),
                       titlesData: FlTitlesData(
                         show: true,
                         topTitles: const AxisTitles(
@@ -2745,19 +2798,19 @@ class _FinancePageState extends State<FinancePage> {
                     runSpacing: 4,
                     children: [
                       _buildLegendItem(
-                        const Color(0xFF10B981),
+                        context.colors.chartReceived,
                         'مقبوض $_selectedYear',
                       ),
                       _buildLegendItem(
-                        const Color(0xFFEF4444),
+                        context.colors.chartExpenses,
                         'مصروفات $_selectedYear',
                       ),
                       _buildLegendItem(
-                        const Color(0xFF60A5FA),
+                        context.colors.chartComparisonBReceived,
                         'مقبوض $_comparisonYear',
                       ),
                       _buildLegendItem(
-                        AppColors.warningText,
+                        context.colors.chartComparisonBExpenses,
                         'مصروفات $_comparisonYear',
                       ),
                     ],
@@ -2767,11 +2820,11 @@ class _FinancePageState extends State<FinancePage> {
                     alignment: WrapAlignment.center,
                     spacing: 16,
                     children: [
-                      _buildLegendItem(const Color(0xFF10B981), 'المقبوض'),
-                      _buildLegendItem(const Color(0xFFEF4444), 'المصروفات'),
+                      _buildLegendItem(context.colors.chartReceived, 'المقبوض'),
+                      _buildLegendItem(context.colors.chartExpenses, 'المصروفات'),
                       if (!_cashBasisChart)
                         _buildLegendItem(
-                          const Color(0xFF94A3B8),
+                          context.colors.chartBookings,
                           'قيمة الحجوزات',
                         ),
                     ],
@@ -2784,7 +2837,7 @@ class _FinancePageState extends State<FinancePage> {
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 14.sp(context),
-                    color: AppColors.secondaryText,
+                    color: context.colors.secondaryText,
                   ),
                   textAlign: TextAlign.center,
                 ),
@@ -2796,7 +2849,7 @@ class _FinancePageState extends State<FinancePage> {
                       child: Text(
                         'لا توجد مصروفات مسجلة لعرض تصنيفاتها للفترة المحددة',
                         style: TextStyle(
-                          color: AppColors.secondaryText,
+                          color: context.colors.secondaryText,
                           fontSize: 12.sp(context),
                         ),
                         textAlign: TextAlign.center,
@@ -2849,7 +2902,7 @@ class _FinancePageState extends State<FinancePage> {
           style: TextStyle(
             fontSize: 11.sp(context),
             fontWeight: FontWeight.bold,
-            color: AppColors.secondaryText,
+            color: context.colors.secondaryText,
           ),
         ),
       ],
@@ -2860,15 +2913,15 @@ class _FinancePageState extends State<FinancePage> {
     if (_expenses.isEmpty) {
       return Container(
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.colors.surface,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.divider),
+          border: Border.all(color: context.colors.divider),
         ),
         child: Center(
           child: Text(
             'لا توجد مصروفات مسجلة بعد',
             style: TextStyle(
-              color: AppColors.secondaryText,
+              color: context.colors.secondaryText,
               fontSize: 14.sp(context),
             ),
           ),
@@ -2881,41 +2934,41 @@ class _FinancePageState extends State<FinancePage> {
       ..sort((a, b) => b['date'].toString().compareTo(a['date'].toString()));
 
     return Card(
-      color: Colors.white,
+      color: context.colors.surface,
       elevation: 1,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: ListView.separated(
         itemCount: sorted.length,
         separatorBuilder: (context, index) =>
-            const Divider(height: 1, color: AppColors.background),
+            Divider(height: 1, color: context.colors.background),
         itemBuilder: (context, index) {
           final expense = sorted[index];
           final category =
               expense['category']?.toString() ?? 'مصاريف تشغيلية أخرى';
-          final categoryColor = colorsMap[category] ?? AppColors.fieldBorder;
+          final categoryColor = colorsMap[category] ?? context.colors.fieldBorder;
 
           final amountText = Text(
-            '-${MoneyInput.format(expense['amount'] as num, withCurrency: true)}',
+            '-${Money.format(expense['amount'] as num, withCurrency: true)}',
             style: tabularAmountStyle(
               TextStyle(
                 fontWeight: FontWeight.bold,
-                color: const Color(0xFFEF4444),
+                color: context.colors.chartExpenses,
                 fontSize: 14.sp(context),
               ),
             ),
           );
           final editButton = IconButton(
-            icon: const Icon(
+            icon: Icon(
               Icons.edit_outlined,
-              color: AppColors.primaryPressed,
+              color: context.colors.primaryPressed,
               size: 20,
             ),
             onPressed: () => _showEditExpenseDialog(expense),
           );
           final deleteButton = IconButton(
-            icon: const Icon(
+            icon: Icon(
               Icons.delete_outline,
-              color: AppColors.errorText,
+              color: context.colors.errorText,
               size: 20,
             ),
             onPressed: () => _confirmDeleteExpense(expense['id']),
@@ -2932,7 +2985,7 @@ class _FinancePageState extends State<FinancePage> {
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 14.sp(context),
-                      color: AppColors.heading,
+                      color: context.colors.heading,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -2948,7 +3001,7 @@ class _FinancePageState extends State<FinancePage> {
                     expense['date'].toString(),
                     style: TextStyle(
                       fontSize: 12.sp(context),
-                      color: AppColors.secondaryText,
+                      color: context.colors.secondaryText,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -2976,7 +3029,7 @@ class _FinancePageState extends State<FinancePage> {
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 14.sp(context),
-                      color: AppColors.heading,
+                      color: context.colors.heading,
                     ),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -3006,7 +3059,7 @@ class _FinancePageState extends State<FinancePage> {
               expense['date'].toString(),
               style: TextStyle(
                 fontSize: 12.sp(context),
-                color: AppColors.secondaryText,
+                color: context.colors.secondaryText,
               ),
             ),
             trailing: Row(

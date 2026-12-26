@@ -301,26 +301,26 @@ class _BookingPaymentsDialogState extends State<BookingPaymentsDialog> {
                         _SummaryAmount(
                           label: 'المسدد',
                           value: _money(_summary!['paid']!),
-                          foreground: AppColors.successText,
-                          background: AppColors.successSurface,
+                          foreground: context.colors.successText,
+                          background: context.colors.successSurface,
                         ),
                         const SizedBox(height: AppSpacing.xs),
                         _SummaryAmount(
                           label: 'المسترد',
                           value: _money(_summary!['refunded'] ?? 0),
-                          foreground: AppColors.errorText,
-                          background: AppColors.warningSurface,
+                          foreground: context.colors.errorText,
+                          background: context.colors.warningSurface,
                         ),
                         const SizedBox(height: AppSpacing.xs),
                         _SummaryAmount(
                           label: 'المتبقي',
                           value: _money(_summary!['remaining']!),
                           foreground: _summary!['remaining']! > 0
-                              ? AppColors.warningText
-                              : AppColors.successText,
+                              ? context.colors.warningText
+                              : context.colors.successText,
                           background: _summary!['remaining']! > 0
-                              ? AppColors.warningSurface
-                              : AppColors.successSurface,
+                              ? context.colors.warningSurface
+                              : context.colors.successSurface,
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         const Divider(),
@@ -390,7 +390,7 @@ class _BookingPaymentsDialogState extends State<BookingPaymentsDialog> {
                                           .textTheme
                                           .bodyMedium
                                           ?.copyWith(
-                                            color: AppColors.errorText,
+                                            color: context.colors.errorText,
                                           ),
                                     ),
                                     Directionality(
@@ -422,7 +422,7 @@ class _BookingPaymentsDialogState extends State<BookingPaymentsDialog> {
                                             label: const Text('إلغاء الدفعة'),
                                             style: TextButton.styleFrom(
                                               foregroundColor:
-                                                  AppColors.errorText,
+                                                  context.colors.errorText,
                                             ),
                                           ),
                                           TextButton.icon(
@@ -457,7 +457,7 @@ class _BookingPaymentsDialogState extends State<BookingPaymentsDialog> {
                           Text(
                             'لا توجد استردادات لهذا الحجز.',
                             style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: AppColors.secondaryText),
+                                ?.copyWith(color: context.colors.secondaryText),
                           ),
                         for (final refund in _refunds) ...[
                           Card(

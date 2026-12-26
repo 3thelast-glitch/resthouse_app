@@ -70,15 +70,15 @@ class _MainShellPageState extends State<MainShellPage> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.holiday_village_outlined,
-                        color: Colors.white,
+                        color: context.colors.appBarForeground,
                       ),
                       const SizedBox(width: 8),
                       Text(
                         'استراحة نوره',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: Colors.white,
+                          color: context.colors.appBarForeground,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -145,7 +145,7 @@ class _MainShellPageState extends State<MainShellPage> {
   Widget _buildSidebar({required bool isLargeText}) {
     return Container(
       width: isLargeText ? 290 : 260,
-      color: AppColors.surface,
+      color: context.colors.surface,
       padding: const EdgeInsetsDirectional.fromSTEB(12, 24, 12, 16),
       child: ListView(
         key: const ValueKey('mainSidebar'),
@@ -155,7 +155,7 @@ class _MainShellPageState extends State<MainShellPage> {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: AppColors.primary,
+              color: context.colors.primary,
               borderRadius: BorderRadius.circular(AppRadius.large),
             ),
             child: Column(
@@ -165,14 +165,14 @@ class _MainShellPageState extends State<MainShellPage> {
                   'لوحة الإدارة',
                   style: Theme.of(
                     context,
-                  ).textTheme.titleSmall?.copyWith(color: Colors.white),
+                  ).textTheme.titleSmall?.copyWith(color: context.colors.onPrimary),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   'التحكم والمتابعة الفورية',
                   style: Theme.of(
                     context,
-                  ).textTheme.bodySmall?.copyWith(color: Colors.white),
+                  ).textTheme.bodySmall?.copyWith(color: context.colors.onPrimary),
                 ),
               ],
             ),
@@ -209,21 +209,21 @@ class _MainShellPageState extends State<MainShellPage> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: AppColors.background,
+              color: context.colors.background,
               borderRadius: BorderRadius.circular(AppRadius.medium),
-              border: Border.all(color: AppColors.divider),
+              border: Border.all(color: context.colors.divider),
             ),
             child: Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.info_outline,
                   size: 20,
-                  color: AppColors.primaryPressed,
+                  color: context.colors.primaryPressed,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'الإصدار 1.0.0 (تجريبي)',
+                    'الإصدار 1.0.3',
                     style: Theme.of(context).textTheme.labelSmall,
                   ),
                 ),
@@ -256,10 +256,10 @@ class _MainShellPageState extends State<MainShellPage> {
             horizontal: 16,
           ),
           decoration: BoxDecoration(
-            color: isSelected ? AppColors.selectedSurface : Colors.transparent,
+            color: isSelected ? context.colors.selectedSurface : Colors.transparent,
             borderRadius: BorderRadius.circular(AppRadius.medium),
             border: Border.all(
-              color: isSelected ? AppColors.primaryPressed : Colors.transparent,
+              color: isSelected ? context.colors.primaryPressed : Colors.transparent,
             ),
           ),
           child: Row(
@@ -267,8 +267,8 @@ class _MainShellPageState extends State<MainShellPage> {
               Icon(
                 isSelected ? activeIcon : icon,
                 color: isSelected
-                    ? AppColors.primaryPressed
-                    : AppColors.secondaryText,
+                    ? context.colors.primaryPressed
+                    : context.colors.secondaryText,
                 size: 22,
               ),
               const SizedBox(width: 12),
@@ -277,8 +277,8 @@ class _MainShellPageState extends State<MainShellPage> {
                   label,
                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
                     color: isSelected
-                        ? AppColors.primaryPressed
-                        : AppColors.text,
+                        ? context.colors.primaryPressed
+                        : context.colors.text,
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),

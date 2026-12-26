@@ -51,6 +51,46 @@ String getArabicHijriMonthName(int hMonth) {
   return '';
 }
 
+/// En dash supported by IBM Plex Sans Arabic. Used in dual-calendar ranges.
+const dualCalendarRangeSeparator = ' – ';
+
+class DualCalendarHeaderText {
+  const DualCalendarHeaderText({
+    required this.gregorianRange,
+    required this.hijriRange,
+  });
+
+  final String gregorianRange;
+  final String hijriRange;
+}
+
+/// Full Gregorian and Hijri ranges for the Hijri month that contains [focusedDay].
+DualCalendarHeaderText dualCalendarHeaderText(DateTime focusedDay) {
+  final focusedHijri = HijriCalendar.fromDate(focusedDay);
+  final lastDayNum = HijriCalendar().getDaysInMonth(
+    focusedHijri.hYear,
+    focusedHijri.hMonth,
+  );
+  final firstDayGregorian = HijriCalendar().hijriToGregorian(
+    focusedHijri.hYear,
+    focusedHijri.hMonth,
+    1,
+  );
+  final lastDayGregorian = HijriCalendar().hijriToGregorian(
+    focusedHijri.hYear,
+    focusedHijri.hMonth,
+    lastDayNum,
+  );
+  final monthName = getArabicHijriMonthName(focusedHijri.hMonth);
+  final hijriYear = toArabicDigits(focusedHijri.hYear);
+  return DualCalendarHeaderText(
+    gregorianRange:
+        '${firstDayGregorian.day}-${firstDayGregorian.month}-${firstDayGregorian.year}$dualCalendarRangeSeparator${lastDayGregorian.day}-${lastDayGregorian.month}-${lastDayGregorian.year}',
+    hijriRange:
+        '${toArabicDigits(1)} $monthName $hijriYear$dualCalendarRangeSeparator${toArabicDigits(lastDayNum)} $monthName $hijriYear',
+  );
+}
+
 String _duplicatePhoneMessage(Object error) {
   if (error is DuplicateRenterPhoneException) return error.message;
   return 'هذا الرقم مسجل باسم مستأجر آخر';
@@ -229,8 +269,8 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                   icon: const Icon(Icons.calendar_month, size: 18),
                   label: const Text('ميلادي'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
+                    backgroundColor: context.colors.primary,
+                    foregroundColor: context.colors.onPrimary,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),
                     ),
@@ -245,8 +285,8 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                   icon: const Icon(Icons.mosque, size: 18),
                   label: const Text('هجري'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primaryPressed,
-                    foregroundColor: Colors.white,
+                    backgroundColor: context.colors.primaryPressed,
+                    foregroundColor: context.colors.onPrimary,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),
                     ),
@@ -381,7 +421,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                     content: Text(
                       'هذا الرقم مسجل باسم ${duplicate['full_name']}',
                     ),
-                    backgroundColor: AppColors.errorText,
+                    backgroundColor: context.colors.errorText,
                   ),
                 );
                 return;
@@ -406,14 +446,14 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                 ScaffoldMessenger.of(dialogContext).showSnackBar(
                   SnackBar(
                     content: Text(_duplicatePhoneMessage(e)),
-                    backgroundColor: AppColors.errorText,
+                    backgroundColor: context.colors.errorText,
                   ),
                 );
               }
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
+              backgroundColor: context.colors.primary,
+              foregroundColor: context.colors.onPrimary,
             ),
             child: const Text('إضافة'),
           ),
@@ -533,7 +573,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                     content: Text(
                       'هذا الرقم مسجل باسم ${duplicate['full_name']}',
                     ),
-                    backgroundColor: AppColors.errorText,
+                    backgroundColor: context.colors.errorText,
                   ),
                 );
                 return;
@@ -560,14 +600,14 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                 ScaffoldMessenger.of(dialogContext).showSnackBar(
                   SnackBar(
                     content: Text(_duplicatePhoneMessage(e)),
-                    backgroundColor: AppColors.errorText,
+                    backgroundColor: context.colors.errorText,
                   ),
                 );
               }
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
+              backgroundColor: context.colors.primary,
+              foregroundColor: context.colors.onPrimary,
             ),
             child: const Text('حفظ التعديلات'),
           ),
@@ -583,20 +623,20 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         scrollable: true,
-        backgroundColor: AppColors.errorSurface,
+        backgroundColor: context.colors.errorSurface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Row(
+        title: Row(
           children: [
             Icon(
               Icons.warning_amber_rounded,
-              color: AppColors.errorText,
+              color: context.colors.errorText,
               size: 28,
             ),
             SizedBox(width: 8),
             Text(
               'تنبيه هام!',
               style: TextStyle(
-                color: AppColors.errorText,
+                color: context.colors.errorText,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -605,7 +645,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
         content: Text(
           'تنبيه: هذا العميل لديه ملاحظات سابقة:\n\n$notes',
           style: TextStyle(
-            color: AppColors.errorText,
+            color: context.colors.errorText,
             fontSize: 16.sp(context),
             fontWeight: FontWeight.w600,
           ),
@@ -617,8 +657,8 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx),
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.errorText,
-              foregroundColor: Colors.white,
+              backgroundColor: context.colors.errorText,
+              foregroundColor: context.colors.onError,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(8),
               ),
@@ -698,19 +738,19 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: AppColors.errorSurface,
-                      border: Border.all(color: AppColors.errorText),
+                      color: context.colors.errorSurface,
+                      border: Border.all(color: context.colors.errorText),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.warning, color: AppColors.errorText),
+                        Icon(Icons.warning, color: context.colors.errorText),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             'تنبيه: هذا العميل لديه ملاحظات سابقة: $selectedRenterNotes',
                             style: TextStyle(
-                              color: AppColors.errorText,
+                              color: context.colors.errorText,
                               fontWeight: FontWeight.bold,
                               fontSize: 12.sp(context),
                             ),
@@ -723,10 +763,10 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                 const SizedBox(height: 16),
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.calendar_today,
                       size: 20,
-                      color: AppColors.secondaryText,
+                      color: context.colors.secondaryText,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -760,10 +800,10 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.calendar_today,
                       size: 20,
-                      color: AppColors.secondaryText,
+                      color: context.colors.secondaryText,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -879,11 +919,11 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                 if (conflict) {
                   if (!dialogContext.mounted) return;
                   ScaffoldMessenger.of(dialogContext).showSnackBar(
-                    const SnackBar(
+                    SnackBar(
                       content: Text(
                         'عذراً، الاستراحة محجوزة بالفعل في هذه الفترة!',
                       ),
-                      backgroundColor: AppColors.errorText,
+                      backgroundColor: context.colors.errorText,
                     ),
                   );
                   return;
@@ -913,7 +953,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                   ScaffoldMessenger.of(dialogContext).showSnackBar(
                     SnackBar(
                       content: Text(error.message),
-                      backgroundColor: AppColors.errorText,
+                      backgroundColor: context.colors.errorText,
                     ),
                   );
                 } on ArgumentError catch (error) {
@@ -923,14 +963,14 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                       content: Text(
                         error.message?.toString() ?? 'بيانات الحجز غير صالحة.',
                       ),
-                      backgroundColor: AppColors.errorText,
+                      backgroundColor: context.colors.errorText,
                     ),
                   );
                 }
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
+                backgroundColor: context.colors.primary,
+                foregroundColor: context.colors.onPrimary,
               ),
               child: const Text('حفظ الحجز'),
             ),
@@ -972,15 +1012,15 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
               children: [
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: const Icon(
+                  leading: Icon(
                     Icons.person_outline,
-                    color: AppColors.primary,
+                    color: context.colors.primary,
                   ),
                   title: Text(
                     'المستأجر',
                     style: TextStyle(
                       fontSize: 12.sp(context),
-                      color: AppColors.secondaryText,
+                      color: context.colors.secondaryText,
                     ),
                   ),
                   subtitle: Text(
@@ -992,10 +1032,10 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.calendar_today,
                       size: 20,
-                      color: AppColors.secondaryText,
+                      color: context.colors.secondaryText,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -1028,10 +1068,10 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.calendar_today,
                       size: 20,
-                      color: AppColors.secondaryText,
+                      color: context.colors.secondaryText,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -1162,11 +1202,11 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                   if (conflict) {
                     if (!dialogContext.mounted) return;
                     ScaffoldMessenger.of(dialogContext).showSnackBar(
-                      const SnackBar(
+                      SnackBar(
                         content: Text(
                           'عذراً، الاستراحة محجوزة بالفعل في هذه الفترة!',
                         ),
-                        backgroundColor: AppColors.errorText,
+                        backgroundColor: context.colors.errorText,
                       ),
                     );
                     return;
@@ -1197,7 +1237,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                   ScaffoldMessenger.of(dialogContext).showSnackBar(
                     SnackBar(
                       content: Text(error.message),
-                      backgroundColor: AppColors.errorText,
+                      backgroundColor: context.colors.errorText,
                     ),
                   );
                 } on ArgumentError catch (error) {
@@ -1207,14 +1247,14 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                       content: Text(
                         error.message?.toString() ?? 'بيانات الحجز غير صالحة.',
                       ),
-                      backgroundColor: AppColors.errorText,
+                      backgroundColor: context.colors.errorText,
                     ),
                   );
                 }
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
+                backgroundColor: context.colors.primary,
+                foregroundColor: context.colors.onPrimary,
               ),
               child: const Text('حفظ'),
             ),
@@ -1261,9 +1301,9 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                 ).showSnackBar(SnackBar(content: Text(error.message)));
               }
             },
-            child: const Text(
+            child: Text(
               'حذف الحجز',
-              style: TextStyle(color: AppColors.errorText),
+              style: TextStyle(color: context.colors.errorText),
             ),
           ),
             ],
@@ -1309,9 +1349,9 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                 );
               }
             },
-            child: const Text(
+            child: Text(
               'حذف المستأجر',
-              style: TextStyle(color: AppColors.errorText),
+              style: TextStyle(color: context.colors.errorText),
             ),
           ),
             ],
@@ -1332,26 +1372,26 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
     final gregorianDayStr = day.day.toString();
 
     final hasBooking = _getBookingsForDay(day).isNotEmpty;
-    final hijriColor = isSelected ? Colors.white : AppColors.heading;
-    final gregorianColor = isSelected ? Colors.white : AppColors.secondaryText;
+    final hijriColor = isSelected ? context.colors.onPrimary : context.colors.heading;
+    final gregorianColor = isSelected ? context.colors.onPrimary : context.colors.secondaryText;
 
     BoxDecoration? decoration;
     if (isSelected) {
-      decoration = const BoxDecoration(
-        color: AppColors.primary,
+      decoration = BoxDecoration(
+        color: context.colors.primary,
         shape: BoxShape.circle,
       );
     } else if (isToday) {
       decoration = BoxDecoration(
-        color: AppColors.selectedSurface,
+        color: context.colors.selectedSurface,
         shape: BoxShape.circle,
-        border: Border.all(color: AppColors.primary, width: 2),
+        border: Border.all(color: context.colors.primary, width: 2),
       );
     } else if (hasBooking) {
       decoration = BoxDecoration(
-        color: AppColors.warningSurface,
+        color: context.colors.warningSurface,
         shape: BoxShape.circle,
-        border: Border.all(color: AppColors.warningText, width: 1.5),
+        border: Border.all(color: context.colors.warningText, width: 1.5),
       );
     }
 
@@ -1395,7 +1435,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
   Widget build(BuildContext context) {
     if (_loadError != null && !_isLoaded) {
       return Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: context.colors.background,
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1412,10 +1452,10 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
       );
     }
     if (!_isLoaded) {
-      return const Scaffold(
-        backgroundColor: AppColors.background,
+      return Scaffold(
+        backgroundColor: context.colors.background,
         body: Center(
-          child: CircularProgressIndicator(color: AppColors.primary),
+          child: CircularProgressIndicator(color: context.colors.primary),
         ),
       );
     }
@@ -1450,7 +1490,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
     if (isCompact) {
       final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
       return Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: context.colors.background,
         resizeToAvoidBottomInset: true,
         body: LayoutBuilder(
           builder: (context, constraints) {
@@ -1479,7 +1519,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                     ),
                     if (!keyboardOpen)
                       Material(
-                        color: AppColors.background,
+                        color: context.colors.background,
                         child: SafeArea(
                           top: false,
                           child: Padding(
@@ -1498,7 +1538,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
     }
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.colors.background,
       body: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: SizedBox(
@@ -1510,10 +1550,10 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                 flex: 2,
                 child: directoryPanel,
               ),
-              const VerticalDivider(
+              VerticalDivider(
                 width: 1,
                 thickness: 1,
-                color: AppColors.neutralSurface,
+                color: context.colors.neutralSurface,
               ),
               Expanded(
                 flex: 3,
@@ -1549,8 +1589,8 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
         overflow: TextOverflow.ellipsis,
       ),
       style: ElevatedButton.styleFrom(
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
+        backgroundColor: context.colors.primary,
+        foregroundColor: context.colors.onPrimary,
         padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
         minimumSize: const Size(48, 48),
         shape: RoundedRectangleBorder(
@@ -1568,8 +1608,8 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
         overflow: TextOverflow.ellipsis,
       ),
       style: OutlinedButton.styleFrom(
-        foregroundColor: AppColors.primary,
-        side: const BorderSide(color: AppColors.primary),
+        foregroundColor: context.colors.primary,
+        side: BorderSide(color: context.colors.primary),
         padding: const EdgeInsets.symmetric(vertical: 14),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
@@ -1614,14 +1654,14 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
   }) {
     final list = _showRentersTab ? _buildRentersList() : _buildBookingsList();
     return Container(
-      color: Colors.white,
+      color: context.colors.surface,
       padding: const EdgeInsets.all(12),
       child: Column(
         children: [
                       // أزرار التبديل
                       Container(
                         decoration: BoxDecoration(
-                          color: AppColors.background,
+                          color: context.colors.background,
                           borderRadius: BorderRadius.circular(10),
                         ),
                         padding: const EdgeInsets.all(4),
@@ -1637,7 +1677,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                                   ),
                                   decoration: BoxDecoration(
                                     color: !_showRentersTab
-                                        ? AppColors.primary
+                                        ? context.colors.primary
                                         : Colors.transparent,
                                     borderRadius: BorderRadius.circular(8),
                                   ),
@@ -1646,8 +1686,8 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
                                       color: !_showRentersTab
-                                          ? Colors.white
-                                          : AppColors.secondaryText,
+                                          ? context.colors.onPrimary
+                                          : context.colors.secondaryText,
                                       fontWeight: FontWeight.bold,
                                       fontSize: 13.sp(context),
                                     ),
@@ -1665,7 +1705,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                                   ),
                                   decoration: BoxDecoration(
                                     color: _showRentersTab
-                                        ? AppColors.primary
+                                        ? context.colors.primary
                                         : Colors.transparent,
                                     borderRadius: BorderRadius.circular(8),
                                   ),
@@ -1674,8 +1714,8 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
                                       color: _showRentersTab
-                                          ? Colors.white
-                                          : AppColors.secondaryText,
+                                          ? context.colors.onPrimary
+                                          : context.colors.secondaryText,
                                       fontWeight: FontWeight.bold,
                                       fontSize: 13.sp(context),
                                     ),
@@ -1689,21 +1729,21 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                       if (_pendingDepositCount > 0) ...[
                         const SizedBox(height: 8),
                         Material(
-                          color: AppColors.warningSurface,
+                          color: context.colors.warningSurface,
                           borderRadius: BorderRadius.circular(10),
                           child: ListTile(
                             leading: Badge(
                               label: Text('$_pendingDepositCount'),
-                              child: const Icon(
+                              child: Icon(
                                 Icons.security,
-                                color: AppColors.warningText,
+                                color: context.colors.warningText,
                               ),
                             ),
                             title: const Text('تسوية التأمينات'),
                             subtitle: const Text(
                               'تأمينات بانتظار التسوية',
                             ),
-                            trailing: const Icon(Icons.chevron_left),
+                            trailing: const DisclosureChevron(),
                             onTap: _openDepositSettlements,
                           ),
                         ),
@@ -1712,9 +1752,9 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                         const SizedBox(height: 8),
                         Container(
                           decoration: BoxDecoration(
-                            color: AppColors.background,
+                            color: context.colors.background,
                             borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: AppColors.divider),
+                            border: Border.all(color: context.colors.divider),
                           ),
                           padding: const EdgeInsets.all(2),
                           child: Row(
@@ -1729,7 +1769,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                                     ),
                                     decoration: BoxDecoration(
                                       color: _bookingFilter == 'active'
-                                          ? AppColors.primary
+                                          ? context.colors.primary
                                           : Colors.transparent,
                                       borderRadius: BorderRadius.circular(8),
                                     ),
@@ -1739,8 +1779,8 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                                       maxLines: 2,
                                       style: TextStyle(
                                         color: _bookingFilter == 'active'
-                                            ? Colors.white
-                                            : AppColors.secondaryText,
+                                            ? context.colors.onPrimary
+                                            : context.colors.secondaryText,
                                         fontWeight: FontWeight.bold,
                                         fontSize: 11.sp(context),
                                       ),
@@ -1759,7 +1799,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                                     ),
                                     decoration: BoxDecoration(
                                       color: _bookingFilter == 'archived'
-                                          ? AppColors.primary
+                                          ? context.colors.primary
                                           : Colors.transparent,
                                       borderRadius: BorderRadius.circular(8),
                                     ),
@@ -1769,8 +1809,8 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                                       maxLines: 2,
                                       style: TextStyle(
                                         color: _bookingFilter == 'archived'
-                                            ? Colors.white
-                                            : AppColors.secondaryText,
+                                            ? context.colors.onPrimary
+                                            : context.colors.secondaryText,
                                         fontWeight: FontWeight.bold,
                                         fontSize: 11.sp(context),
                                       ),
@@ -1801,11 +1841,11 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                                         setState(() => _searchQuery = ''),
                                   ),
                             filled: true,
-                            fillColor: AppColors.background,
+                            fillColor: context.colors.background,
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(10),
-                              borderSide: const BorderSide(
-                                color: AppColors.divider,
+                              borderSide: BorderSide(
+                                color: context.colors.divider,
                               ),
                             ),
                           ),
@@ -1833,7 +1873,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
       children: [
                       // حاوية التقويم
                       Card(
-                        color: Colors.white,
+                        color: context.colors.surface,
                         elevation: 1,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
@@ -1845,38 +1885,22 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                               // Custom dual date header
                               Builder(
                                 builder: (context) {
-                                  final focusedHijri = HijriCalendar.fromDate(
+                                  final header = dualCalendarHeaderText(
                                     _focusedDay,
                                   );
-                                  final lastDayNum = HijriCalendar()
-                                      .getDaysInMonth(
-                                        focusedHijri.hYear,
-                                        focusedHijri.hMonth,
-                                      );
-                                  final firstDayGregorian = HijriCalendar()
-                                      .hijriToGregorian(
-                                        focusedHijri.hYear,
-                                        focusedHijri.hMonth,
-                                        1,
-                                      );
-                                  final lastDayGregorian = HijriCalendar()
-                                      .hijriToGregorian(
-                                        focusedHijri.hYear,
-                                        focusedHijri.hMonth,
-                                        lastDayNum,
-                                      );
 
                                   return Padding(
                                     padding: const EdgeInsets.symmetric(
-                                      horizontal: 8.0,
+                                      horizontal: 4.0,
                                       vertical: 4.0,
                                     ),
                                     child: Row(
                                       children: [
                                         IconButton(
-                                          icon: const Icon(
+                                          visualDensity: VisualDensity.compact,
+                                          icon: Icon(
                                             Icons.chevron_left,
-                                            color: AppColors.primary,
+                                            color: context.colors.primary,
                                           ),
                                           onPressed: () {
                                             setState(() {
@@ -1887,40 +1911,46 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                                             });
                                           },
                                         ),
-                                        const SizedBox(width: 4),
                                         Expanded(
-                                          flex: 3,
-                                          child: Text(
-                                            "${firstDayGregorian.day}-${firstDayGregorian.month}-${firstDayGregorian.year} ➔ ${lastDayGregorian.day}-${lastDayGregorian.month}-${lastDayGregorian.year}",
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              color: AppColors.heading,
-                                              fontSize: 14.sp(context),
-                                            ),
+                                          child: Column(
+                                            children: [
+                                              Text(
+                                                header.gregorianRange,
+                                                key: const ValueKey(
+                                                  'calendarGregorianRange',
+                                                ),
+                                                textAlign: TextAlign.center,
+                                                softWrap: true,
+                                                style: TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                  color: context.colors.heading,
+                                                  fontSize: 13.sp(context),
+                                                ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                header.hijriRange,
+                                                key: const ValueKey(
+                                                  'calendarHijriRange',
+                                                ),
+                                                textAlign: TextAlign.center,
+                                                softWrap: true,
+                                                style: TextStyle(
+                                                  fontWeight: FontWeight.w600,
+                                                  color: context
+                                                      .colors
+                                                      .primaryPressed,
+                                                  fontSize: 12.sp(context),
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          flex: 2,
-                                          child: Text(
-                                            "${getArabicHijriMonthName(focusedHijri.hMonth)} ${focusedHijri.hMonth}-${focusedHijri.hYear}",
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            textAlign: TextAlign.end,
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              color: AppColors.primaryPressed,
-                                              fontSize: 16.sp(context),
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 4),
                                         IconButton(
-                                          icon: const Icon(
+                                          visualDensity: VisualDensity.compact,
+                                          icon: Icon(
                                             Icons.chevron_right,
-                                            color: AppColors.primary,
+                                            color: context.colors.primary,
                                           ),
                                           onPressed: () {
                                             setState(() {
@@ -1961,6 +1991,16 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                                 headerVisible: false,
                                 rowHeight: calendarRowHeight,
                                 daysOfWeekHeight: calendarDowHeight,
+                                daysOfWeekStyle: context.colors.isDark
+                                    ? DaysOfWeekStyle(
+                                        weekdayStyle: TextStyle(
+                                          color: context.colors.secondaryText,
+                                        ),
+                                        weekendStyle: TextStyle(
+                                          color: context.colors.secondaryText,
+                                        ),
+                                      )
+                                    : const DaysOfWeekStyle(),
                                 calendarBuilders: CalendarBuilders(
                                   defaultBuilder: (context, day, focusedDay) {
                                     return _buildCalendarDayCell(
@@ -1996,12 +2036,15 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                                   },
                                   markerBuilder: (context, date, events) {
                                     if (events.isNotEmpty) {
-                                      return const Positioned(
-                                        bottom: 1,
-                                        child: Icon(
-                                          Icons.event_available_outlined,
-                                          size: 12,
-                                          color: AppColors.warningText,
+                                      return Positioned(
+                                        bottom: 4,
+                                        child: Container(
+                                          width: 5,
+                                          height: 5,
+                                          decoration: BoxDecoration(
+                                            color: context.colors.bookedDayMarker,
+                                            shape: BoxShape.circle,
+                                          ),
                                         ),
                                       );
                                     }
@@ -2018,9 +2061,9 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.bookmark_added_outlined,
-                            color: AppColors.primary,
+                            color: context.colors.primary,
                           ),
                           const SizedBox(width: 8),
                           Expanded(
@@ -2032,7 +2075,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 15.sp(context),
-                                color: AppColors.heading,
+                                color: context.colors.heading,
                               ),
                             ),
                           ),
@@ -2050,10 +2093,10 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(
+          Icon(
             Icons.people_outline,
             size: 44,
-            color: AppColors.primary,
+            color: context.colors.primary,
           ),
           const SizedBox(height: 12),
           Text(
@@ -2062,7 +2105,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
             style: TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: 15.sp(context),
-              color: AppColors.heading,
+              color: context.colors.heading,
             ),
           ),
           const SizedBox(height: 8),
@@ -2070,7 +2113,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
             'استخدم أزرار الإضافة لإدخال بياناتك. ستظهر القوائم هنا بعد حفظ أول مستأجر أو حجز.',
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: AppColors.secondaryText,
+              color: context.colors.secondaryText,
               height: 1.45,
               fontSize: 12.sp(context),
             ),
@@ -2168,9 +2211,9 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                 Text('المسدد: ${MoneyInput.format(summary['paid']!, withCurrency: true)}'),
                 Text(
                   'المتبقي: ${MoneyInput.format(summary['remaining']!, withCurrency: true)}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.bold,
-                    color: AppColors.primary,
+                    color: context.colors.primary,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -2254,9 +2297,9 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                 );
                 if (paidDate.isAfter(todayDate)) {
                   ScaffoldMessenger.of(dialogContext).showSnackBar(
-                    const SnackBar(
+                    SnackBar(
                       content: Text('لا يمكن تسجيل دفعة بتاريخ مستقبلي.'),
-                      backgroundColor: AppColors.errorText,
+                      backgroundColor: context.colors.errorText,
                     ),
                   );
                   return;
@@ -2284,7 +2327,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                       content: Text(
                         error.message?.toString() ?? 'تعذر تسجيل الدفعة.',
                       ),
-                      backgroundColor: AppColors.errorText,
+                      backgroundColor: context.colors.errorText,
                     ),
                   );
                 } on StateError catch (error) {
@@ -2292,7 +2335,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                   ScaffoldMessenger.of(dialogContext).showSnackBar(
                     SnackBar(
                       content: Text(error.message),
-                      backgroundColor: AppColors.errorText,
+                      backgroundColor: context.colors.errorText,
                     ),
                   );
                 }
@@ -2348,7 +2391,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
               ? 'لا توجد حجوزات مؤرشفة'
               : 'لا توجد حجوزات نشطة حالياً',
           textAlign: TextAlign.center,
-          style: const TextStyle(color: AppColors.secondaryText),
+          style: TextStyle(color: context.colors.secondaryText),
         ),
       );
       return isBookingsCompactLayout(context) ? empty : Center(child: empty);
@@ -2375,7 +2418,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
 
         final cardContent = Card(
           elevation: 0,
-          color: AppColors.background,
+          color: context.colors.background,
           margin: const EdgeInsets.symmetric(vertical: 4),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
@@ -2412,14 +2455,14 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                                 vertical: 2,
                               ),
                               decoration: BoxDecoration(
-                                color: AppColors.neutralSurface,
+                                color: context.colors.neutralSurface,
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
                                 'مكتمل',
                                 style: TextStyle(
                                   fontSize: 10.sp(context),
-                                  color: AppColors.secondaryText,
+                                  color: context.colors.secondaryText,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
@@ -2437,7 +2480,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                           style: TextStyle(
                             fontSize: 13.sp(context),
                             fontWeight: FontWeight.bold,
-                            color: AppColors.secondaryText,
+                            color: context.colors.secondaryText,
                           ),
                         ),
                       ),
@@ -2451,7 +2494,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                           style: TextStyle(
                             fontSize: 13.sp(context),
                             fontWeight: FontWeight.bold,
-                            color: AppColors.secondaryText,
+                            color: context.colors.secondaryText,
                           ),
                         ),
                       ),
@@ -2496,15 +2539,15 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                               Text(
                                 'المسدد: ${MoneyInput.format(summary['paid']!, withCurrency: true)}',
                                 style: Theme.of(context).textTheme.labelMedium
-                                    ?.copyWith(color: AppColors.successText),
+                                    ?.copyWith(color: context.colors.successText),
                               ),
                               Text(
                                 'المتبقي: ${MoneyInput.format(remaining, withCurrency: true)}',
                                 style: Theme.of(context).textTheme.labelMedium
                                     ?.copyWith(
                                       color: remaining > 0
-                                          ? AppColors.warningText
-                                          : AppColors.successText,
+                                          ? context.colors.warningText
+                                          : context.colors.successText,
                                     ),
                               ),
                             ],
@@ -2518,9 +2561,9 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                         runSpacing: 4,
                         children: [
                           IconButton(
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.payments_outlined,
-                              color: AppColors.primary,
+                              color: context.colors.primary,
                               size: 18,
                             ),
                             tooltip: 'الدفعات',
@@ -2532,9 +2575,9 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                             ),
                           ),
                           IconButton(
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.edit_outlined,
-                              color: AppColors.primaryPressed,
+                              color: context.colors.primaryPressed,
                               size: 18,
                             ),
                             onPressed: () => _showEditBookingDialog(booking),
@@ -2545,9 +2588,9 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                             ),
                           ),
                           IconButton(
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.delete_outline,
-                              color: AppColors.errorText,
+                              color: context.colors.errorText,
                               size: 18,
                             ),
                             onPressed: () =>
@@ -2585,7 +2628,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
     );
     return Card(
       elevation: 0,
-      color: AppColors.background,
+      color: context.colors.background,
       margin: const EdgeInsets.symmetric(vertical: 4),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Padding(
@@ -2596,7 +2639,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
             Text(
               'استراحة نوره',
               style: TextStyle(
-                color: AppColors.secondaryText,
+                color: context.colors.secondaryText,
                 fontSize: 12.sp(context),
                 fontWeight: FontWeight.bold,
               ),
@@ -2614,7 +2657,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
               PhoneInput.display(booking['phone']),
               style: tabularAmountStyle(
                 TextStyle(
-                  color: AppColors.primary,
+                  color: context.colors.primary,
                   fontSize: 13.sp(context),
                   fontWeight: FontWeight.bold,
                 ),
@@ -2626,7 +2669,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
               style: TextStyle(
                 fontSize: 13.sp(context),
                 fontWeight: FontWeight.bold,
-                color: AppColors.secondaryText,
+                color: context.colors.secondaryText,
               ),
             ),
             Text(
@@ -2634,7 +2677,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
               style: TextStyle(
                 fontSize: 13.sp(context),
                 fontWeight: FontWeight.bold,
-                color: AppColors.secondaryText,
+                color: context.colors.secondaryText,
               ),
             ),
             const SizedBox(height: 8),
@@ -2664,14 +2707,14 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                     ),
                     Text(
                       'المسدد: ${MoneyInput.format(summary['paid']!, withCurrency: true)}',
-                      style: amountStyle.copyWith(color: AppColors.successText),
+                      style: amountStyle.copyWith(color: context.colors.successText),
                     ),
                     Text(
                       'المتبقي: ${MoneyInput.format(remaining, withCurrency: true)}',
                       style: amountStyle.copyWith(
                         color: remaining > 0
-                            ? AppColors.warningText
-                            : AppColors.successText,
+                            ? context.colors.warningText
+                            : context.colors.successText,
                       ),
                     ),
                   ],
@@ -2684,9 +2727,9 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
               runSpacing: 4,
               children: [
                 IconButton(
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.payments_outlined,
-                    color: AppColors.primary,
+                    color: context.colors.primary,
                     size: 18,
                   ),
                   tooltip: 'الدفعات',
@@ -2698,9 +2741,9 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.edit_outlined,
-                    color: AppColors.primaryPressed,
+                    color: context.colors.primaryPressed,
                     size: 18,
                   ),
                   onPressed: () => _showEditBookingDialog(booking),
@@ -2711,9 +2754,9 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.delete_outline,
-                    color: AppColors.errorText,
+                    color: context.colors.errorText,
                     size: 18,
                   ),
                   onPressed: () => _confirmDeleteBooking(booking['id']),
@@ -2768,15 +2811,15 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
         final renter = sorted[index];
         return Card(
           elevation: 0,
-          color: AppColors.background,
+          color: context.colors.background,
           margin: const EdgeInsets.symmetric(vertical: 4),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
           ),
           child: ListTile(
-            leading: const CircleAvatar(
-              backgroundColor: Color(0xFFE0F2FE),
-              foregroundColor: Color(0xFF0284C7),
+            leading: CircleAvatar(
+              backgroundColor: context.colors.infoSurface,
+              foregroundColor: context.colors.infoText,
               child: Icon(Icons.person, size: 18),
             ),
             title: Wrap(
@@ -2793,11 +2836,11 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                 ),
                 if (renter['notes'] != null &&
                     renter['notes'].toString().trim().isNotEmpty)
-                  const Tooltip(
+                  Tooltip(
                     message: 'توجد ملاحظات على العميل',
                     child: Icon(
                       Icons.warning_amber_rounded,
-                      color: AppColors.errorText,
+                      color: context.colors.errorText,
                       size: 16,
                     ),
                   ),
@@ -2805,11 +2848,11 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                         (renter['rating'] as num) >= 4) ||
                     (renter['rental_count'] != null &&
                         (renter['rental_count'] as num) >= 3))
-                  const Tooltip(
+                  Tooltip(
                     message: 'عميل مميز وموثوق',
                     child: Icon(
                       Icons.verified,
-                      color: AppColors.successText,
+                      color: context.colors.successText,
                       size: 16,
                     ),
                   ),
@@ -2823,9 +2866,9 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 IconButton(
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.edit_outlined,
-                    color: AppColors.primaryPressed,
+                    color: context.colors.primaryPressed,
                     size: 18,
                   ),
                   onPressed: () => _showEditRenterDialog(renter),
@@ -2837,9 +2880,9 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                 ),
                 const SizedBox(width: 4),
                 IconButton(
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.delete_outline,
-                    color: AppColors.errorText,
+                    color: context.colors.errorText,
                     size: 18,
                   ),
                   onPressed: () => _confirmDeleteRenter(renter['phone']),
@@ -2863,14 +2906,14 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
         width: double.infinity,
         padding: const EdgeInsets.all(24),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.colors.surface,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.divider),
+          border: Border.all(color: context.colors.divider),
         ),
-        child: const Text(
+        child: Text(
           'يرجى تحديد يوم من التقويم',
           textAlign: TextAlign.center,
-          style: TextStyle(color: AppColors.secondaryText),
+          style: TextStyle(color: context.colors.secondaryText),
         ),
       );
     }
@@ -2886,14 +2929,14 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
         width: double.infinity,
         padding: const EdgeInsets.all(24),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.colors.surface,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.divider),
+          border: Border.all(color: context.colors.divider),
         ),
-        child: const Text(
+        child: Text(
           'لا توجد حجوزات في هذا اليوم',
           textAlign: TextAlign.center,
-          style: TextStyle(color: AppColors.secondaryText),
+          style: TextStyle(color: context.colors.secondaryText),
         ),
       );
     }
@@ -2906,15 +2949,15 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
           margin: const EdgeInsets.symmetric(vertical: 8),
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: context.colors.surface,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: AppColors.primary.withAlpha(51),
+              color: context.colors.primary.withAlpha(51),
               width: 1,
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withAlpha(13),
+                color: context.colors.dropShadow,
                 blurRadius: 10,
                 offset: const Offset(0, 4),
               ),
@@ -2932,9 +2975,9 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const CircleAvatar(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
+                      CircleAvatar(
+                        backgroundColor: context.colors.primary,
+                        foregroundColor: context.colors.onPrimary,
                         radius: 18,
                         child: Icon(Icons.vpn_key_outlined, size: 18),
                       ),
@@ -2946,10 +2989,10 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                         ),
                         decoration: BoxDecoration(
                           color: booking['status'] == 'cancelled'
-                              ? const Color(0xFFFEF2F2)
+                              ? context.colors.statusCancelledSurface
                               : (booking['status'] == 'pending'
-                                    ? const Color(0xFFFFFBEB)
-                                    : const Color(0xFFECFDF5)),
+                                    ? context.colors.statusPendingSurface
+                                    : context.colors.statusConfirmedSurface),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
@@ -2960,10 +3003,10 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                                     : 'مؤكد'),
                           style: TextStyle(
                             color: booking['status'] == 'cancelled'
-                                ? AppColors.errorText
+                                ? context.colors.errorText
                                 : (booking['status'] == 'pending'
-                                      ? AppColors.warningText
-                                      : AppColors.successText),
+                                      ? context.colors.warningText
+                                      : context.colors.successText),
                             fontSize: 12.sp(context),
                             fontWeight: FontWeight.bold,
                           ),
@@ -2975,9 +3018,9 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                     spacing: 4,
                     children: [
                       IconButton(
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.edit_outlined,
-                          color: AppColors.primaryPressed,
+                          color: context.colors.primaryPressed,
                           size: 20,
                         ),
                         onPressed: () => _showEditBookingDialog(booking),
@@ -2988,9 +3031,9 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                         ),
                       ),
                       IconButton(
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.delete_outline,
-                          color: AppColors.errorText,
+                          color: context.colors.errorText,
                           size: 20,
                         ),
                         onPressed: () => _confirmDeleteBooking(booking['id']),
@@ -3011,7 +3054,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 16.sp(context),
-                    color: AppColors.fieldBorder,
+                    color: context.colors.fieldBorder,
                   ),
                 ),
                 Wrap(
@@ -3023,16 +3066,16 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 18.sp(context),
-                        color: AppColors.heading,
+                        color: context.colors.heading,
                       ),
                     ),
                     if (renter['notes'] != null &&
                         renter['notes'].toString().trim().isNotEmpty)
-                      const Tooltip(
+                      Tooltip(
                         message: 'توجد ملاحظات على العميل',
                         child: Icon(
                           Icons.warning_amber_rounded,
-                          color: AppColors.errorText,
+                          color: context.colors.errorText,
                           size: 20,
                         ),
                       ),
@@ -3040,11 +3083,11 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                             (renter['rating'] as num) >= 4) ||
                         (renter['rental_count'] != null &&
                             (renter['rental_count'] as num) >= 3))
-                      const Tooltip(
+                      Tooltip(
                         message: 'عميل مميز وموثوق',
                         child: Icon(
                           Icons.verified,
-                          color: AppColors.successText,
+                          color: context.colors.successText,
                           size: 20,
                         ),
                       ),
@@ -3056,7 +3099,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 16.sp(context),
-                    color: AppColors.fieldBorder,
+                    color: context.colors.fieldBorder,
                   ),
                 ),
                 Text(
@@ -3065,7 +3108,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                     TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 18.sp(context),
-                      color: AppColors.primary,
+                      color: context.colors.primary,
                     ),
                   ),
                 ),
@@ -3075,7 +3118,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 16.sp(context),
-                    color: AppColors.fieldBorder,
+                    color: context.colors.fieldBorder,
                   ),
                 ),
                 Text(
@@ -3083,7 +3126,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 15.sp(context),
-                    color: AppColors.secondaryText,
+                    color: context.colors.secondaryText,
                   ),
                 ),
                 Text(
@@ -3091,7 +3134,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 15.sp(context),
-                    color: AppColors.secondaryText,
+                    color: context.colors.secondaryText,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -3100,7 +3143,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 16.sp(context),
-                    color: AppColors.fieldBorder,
+                    color: context.colors.fieldBorder,
                   ),
                 ),
                 Text(
@@ -3112,7 +3155,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                     TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 18.sp(context),
-                      color: AppColors.primary,
+                      color: context.colors.primary,
                     ),
                   ),
                 ),
@@ -3122,7 +3165,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 16.sp(context),
-                    color: AppColors.fieldBorder,
+                    color: context.colors.fieldBorder,
                   ),
                 ),
                 Text(
@@ -3134,7 +3177,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                     TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 18.sp(context),
-                      color: AppColors.primary,
+                      color: context.colors.primary,
                     ),
                   ),
                 ),
@@ -3146,7 +3189,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 16.sp(context),
-                      color: AppColors.fieldBorder,
+                      color: context.colors.fieldBorder,
                     ),
                   ),
                   Expanded(
@@ -3155,17 +3198,17 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 18.sp(context),
-                        color: AppColors.heading,
+                        color: context.colors.heading,
                       ),
                     ),
                   ),
                   if (renter['notes'] != null &&
                       renter['notes'].toString().trim().isNotEmpty)
-                    const Tooltip(
+                    Tooltip(
                       message: 'توجد ملاحظات على العميل',
                       child: Icon(
                         Icons.warning_amber_rounded,
-                        color: AppColors.errorText,
+                        color: context.colors.errorText,
                         size: 20,
                       ),
                     ),
@@ -3174,11 +3217,11 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                           (renter['rating'] as num) >= 4) ||
                       (renter['rental_count'] != null &&
                           (renter['rental_count'] as num) >= 3))
-                    const Tooltip(
+                    Tooltip(
                       message: 'عميل مميز وموثوق',
                       child: Icon(
                         Icons.verified,
-                        color: AppColors.successText,
+                        color: context.colors.successText,
                         size: 20,
                       ),
                     ),
@@ -3192,7 +3235,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 16.sp(context),
-                      color: AppColors.fieldBorder,
+                      color: context.colors.fieldBorder,
                     ),
                   ),
                   Flexible(
@@ -3202,7 +3245,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 18.sp(context),
-                        color: AppColors.primary,
+                        color: context.colors.primary,
                       ),
                     ),
                   ),
@@ -3216,7 +3259,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 16.sp(context),
-                      color: AppColors.fieldBorder,
+                      color: context.colors.fieldBorder,
                     ),
                   ),
                   Expanded(
@@ -3228,7 +3271,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 15.sp(context),
-                            color: AppColors.secondaryText,
+                            color: context.colors.secondaryText,
                           ),
                         ),
                         const SizedBox(height: 2),
@@ -3237,7 +3280,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 15.sp(context),
-                            color: AppColors.secondaryText,
+                            color: context.colors.secondaryText,
                           ),
                         ),
                       ],
@@ -3253,7 +3296,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 16.sp(context),
-                      color: AppColors.fieldBorder,
+                      color: context.colors.fieldBorder,
                     ),
                   ),
                   Flexible(
@@ -3266,7 +3309,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 18.sp(context),
-                        color: AppColors.primary,
+                        color: context.colors.primary,
                       ),
                     ),
                   ),
@@ -3280,7 +3323,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 16.sp(context),
-                      color: AppColors.fieldBorder,
+                      color: context.colors.fieldBorder,
                     ),
                   ),
                   Flexible(
@@ -3293,7 +3336,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 18.sp(context),
-                        color: AppColors.primary,
+                        color: context.colors.primary,
                       ),
                     ),
                   ),
@@ -3392,13 +3435,13 @@ class _HijriDatePickerDialogState extends State<HijriDatePickerDialog> {
     return AlertDialog(
       scrollable: true,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      backgroundColor: Colors.white,
+      backgroundColor: context.colors.surface,
       titlePadding: const EdgeInsets.all(16),
       title: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           IconButton(
-            icon: const Icon(Icons.chevron_left, color: AppColors.primary),
+            icon: Icon(Icons.chevron_left, color: context.colors.primary),
             onPressed: _previousMonth,
           ),
           Text(
@@ -3406,11 +3449,11 @@ class _HijriDatePickerDialogState extends State<HijriDatePickerDialog> {
             style: TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: 16.sp(context),
-              color: AppColors.primary,
+              color: context.colors.primary,
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.chevron_right, color: AppColors.primary),
+            icon: Icon(Icons.chevron_right, color: context.colors.primary),
             onPressed: _nextMonth,
           ),
         ],
@@ -3430,7 +3473,7 @@ class _HijriDatePickerDialogState extends State<HijriDatePickerDialog> {
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 12.sp(context),
-                        color: AppColors.secondaryText,
+                        color: context.colors.secondaryText,
                       ),
                     ),
                   ),
@@ -3464,8 +3507,8 @@ class _HijriDatePickerDialogState extends State<HijriDatePickerDialog> {
                   child: Container(
                     alignment: Alignment.center,
                     decoration: isSelected
-                        ? const BoxDecoration(
-                            color: AppColors.primary,
+                        ? BoxDecoration(
+                            color: context.colors.primary,
                             shape: BoxShape.circle,
                           )
                         : null,
@@ -3474,7 +3517,7 @@ class _HijriDatePickerDialogState extends State<HijriDatePickerDialog> {
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 14.sp(context),
-                        color: isSelected ? Colors.white : Colors.black87,
+                        color: isSelected ? context.colors.onPrimary : context.colors.hijriUnselectedDay,
                       ),
                     ),
                   ),
@@ -3490,9 +3533,9 @@ class _HijriDatePickerDialogState extends State<HijriDatePickerDialog> {
           children: [
         TextButton(
           onPressed: () => Navigator.pop(context, null),
-          child: const Text(
+          child: Text(
             'إلغاء',
-            style: TextStyle(color: AppColors.secondaryText),
+            style: TextStyle(color: context.colors.secondaryText),
           ),
         ),
         ElevatedButton(
@@ -3505,8 +3548,8 @@ class _HijriDatePickerDialogState extends State<HijriDatePickerDialog> {
             Navigator.pop(context, targetGregorian);
           },
           style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.primary,
-            foregroundColor: Colors.white,
+            backgroundColor: context.colors.primary,
+            foregroundColor: context.colors.onPrimary,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(8),
             ),

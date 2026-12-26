@@ -9,7 +9,8 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart' as pp;
 
 import '../database_helper.dart';
-import '../utils/money_input.dart';
+import '../services/theme_mode_controller.dart';
+import '../utils/money.dart';
 import '../utils/responsive.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -187,9 +188,9 @@ class _SettingsPageState extends State<SettingsPage> {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
-          title: const Row(
+          title: Row(
             children: [
-              Icon(Icons.check_circle, color: Color(0xFF10B981), size: 28),
+              Icon(Icons.check_circle, color: context.colors.successIcon, size: 28),
               SizedBox(width: 8),
               Text('تم التصدير بنجاح'),
             ],
@@ -204,8 +205,8 @@ class _SettingsPageState extends State<SettingsPage> {
             ElevatedButton(
               onPressed: () => Navigator.pop(ctx),
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
+                backgroundColor: context.colors.primary,
+                foregroundColor: context.colors.onPrimary,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8),
                 ),
@@ -220,7 +221,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('خطأ أثناء تصدير البيانات: $error'),
-            backgroundColor: AppColors.errorText,
+            backgroundColor: context.colors.errorText,
           ),
         );
       }
@@ -319,8 +320,8 @@ class _SettingsPageState extends State<SettingsPage> {
               ElevatedButton(
                 onPressed: () => Navigator.pop(ctx),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
+                  backgroundColor: context.colors.primary,
+                  foregroundColor: context.colors.onPrimary,
                   minimumSize: const Size(48, 48),
                 ),
                 child: const Text('موافق'),
@@ -354,9 +355,9 @@ class _SettingsPageState extends State<SettingsPage> {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
             ),
-            title: const Row(
+            title: Row(
               children: [
-                Icon(Icons.delete_forever, color: AppColors.errorText),
+                Icon(Icons.delete_forever, color: context.colors.errorText),
                 SizedBox(width: 8),
                 Expanded(child: Text('مسح جميع البيانات المحلية')),
               ],
@@ -373,8 +374,8 @@ class _SettingsPageState extends State<SettingsPage> {
               ElevatedButton(
                 onPressed: () => Navigator.pop(ctx, true),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.errorText,
-                  foregroundColor: Colors.white,
+                  backgroundColor: context.colors.errorText,
+                  foregroundColor: context.colors.onError,
                 ),
                 child: const Text('مسح جميع البيانات'),
               ),
@@ -401,9 +402,9 @@ class _SettingsPageState extends State<SettingsPage> {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
-          title: const Row(
+          title: Row(
             children: [
-              Icon(Icons.check_circle, color: Color(0xFF10B981), size: 28),
+              Icon(Icons.check_circle, color: context.colors.successIcon, size: 28),
               SizedBox(width: 8),
               Text('أصبحت القوائم فارغة'),
             ],
@@ -418,8 +419,8 @@ class _SettingsPageState extends State<SettingsPage> {
             ElevatedButton(
               onPressed: () => Navigator.pop(ctx),
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
+                backgroundColor: context.colors.primary,
+                foregroundColor: context.colors.onPrimary,
               ),
               child: const Text('موافق'),
             ),
@@ -432,7 +433,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('تعذر مسح البيانات المحلية: $error'),
-            backgroundColor: AppColors.errorText,
+            backgroundColor: context.colors.errorText,
           ),
         );
       }
@@ -446,14 +447,18 @@ class _SettingsPageState extends State<SettingsPage> {
     return PopScope(
       canPop: !_restoreLocked,
       child: Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.colors.background,
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24.0),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 600),
-            child: Card(
-              color: Colors.white,
+            child: Column(
+              children: [
+                const _AppearanceCard(),
+                const SizedBox(height: 16),
+                Card(
+              color: context.colors.surface,
               elevation: 2,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(20),
@@ -468,14 +473,14 @@ class _SettingsPageState extends State<SettingsPage> {
                     Center(
                       child: Container(
                         padding: const EdgeInsets.all(16),
-                        decoration: const BoxDecoration(
-                          color: Color(0xFFECFDF5),
+                        decoration: BoxDecoration(
+                          color: context.colors.settingsHeaderSurface,
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.settings_backup_restore_outlined,
                           size: 48,
-                          color: AppColors.primary,
+                          color: context.colors.primary,
                         ),
                       ),
                     ),
@@ -486,7 +491,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       style: TextStyle(
                         fontSize: 20.sp(context),
                         fontWeight: FontWeight.bold,
-                        color: AppColors.heading,
+                        color: context.colors.heading,
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -496,7 +501,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 13.sp(context),
-                          color: AppColors.secondaryText,
+                          color: context.colors.secondaryText,
                         ),
                       ),
                     const SizedBox(height: 12),
@@ -505,7 +510,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13.sp(context),
-                        color: AppColors.secondaryText,
+                        color: context.colors.secondaryText,
                         height: 1.5,
                       ),
                     ),
@@ -518,9 +523,9 @@ class _SettingsPageState extends State<SettingsPage> {
                           padding: const EdgeInsets.all(16.0),
                           child: Column(
                             children: [
-                              const CircularProgressIndicator(
+                              CircularProgressIndicator(
                                 valueColor: AlwaysStoppedAnimation<Color>(
-                                  AppColors.primary,
+                                  context.colors.primary,
                                 ),
                               ),
                               if (_restoreLocked) ...[
@@ -544,8 +549,8 @@ class _SettingsPageState extends State<SettingsPage> {
                           style: TextStyle(fontWeight: FontWeight.bold),
                         ),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          foregroundColor: Colors.white,
+                          backgroundColor: context.colors.primary,
+                          foregroundColor: context.colors.onPrimary,
                           padding: const EdgeInsets.symmetric(vertical: 18),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
@@ -566,9 +571,9 @@ class _SettingsPageState extends State<SettingsPage> {
                           style: TextStyle(fontWeight: FontWeight.bold),
                         ),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.primary,
-                          side: const BorderSide(
-                            color: AppColors.primary,
+                          foregroundColor: context.colors.primary,
+                          side: BorderSide(
+                            color: context.colors.primary,
                             width: 1.5,
                           ),
                           padding: const EdgeInsets.symmetric(vertical: 18),
@@ -586,9 +591,9 @@ class _SettingsPageState extends State<SettingsPage> {
                           style: TextStyle(fontWeight: FontWeight.bold),
                         ),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.errorText,
-                          side: const BorderSide(
-                            color: AppColors.errorText,
+                          foregroundColor: context.colors.errorText,
+                          side: BorderSide(
+                            color: context.colors.errorText,
                             width: 1.5,
                           ),
                           padding: const EdgeInsets.symmetric(vertical: 18),
@@ -603,15 +608,15 @@ class _SettingsPageState extends State<SettingsPage> {
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: AppColors.warningSurface,
-                        border: Border.all(color: Colors.amber.shade200),
+                        color: context.colors.warningBannerFill,
+                        border: Border.all(color: context.colors.warningBannerBorder),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Row(
                         children: [
                           Icon(
                             Icons.info_outline,
-                            color: Colors.amber.shade800,
+                            color: context.colors.warningBannerIcon,
                             size: 20,
                           ),
                           const SizedBox(width: 10),
@@ -620,7 +625,7 @@ class _SettingsPageState extends State<SettingsPage> {
                               'نصيحة: ينصح بعمل نسخة احتياطية دورياً وحفظها في مكان آمن خارج الجهاز.',
                               style: TextStyle(
                                 fontSize: 11.sp(context),
-                                color: const Color(0xFF78350F),
+                                color: context.colors.warningBannerText,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -632,10 +637,69 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
               ),
             ),
+              ],
+            ),
           ),
         ),
       ),
     ),
+    );
+  }
+}
+
+class _AppearanceCard extends StatelessWidget {
+  const _AppearanceCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = ThemeModeScope.maybeOf(context);
+    final mode = controller?.mode ?? ThemeMode.system;
+
+    return Card(
+      color: context.colors.surface,
+      elevation: 2,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'المظهر',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 20.sp(context),
+                fontWeight: FontWeight.bold,
+                color: context.colors.heading,
+              ),
+            ),
+            const SizedBox(height: 16),
+            SegmentedButton<ThemeMode>(
+              segments: const [
+                ButtonSegment<ThemeMode>(
+                  value: ThemeMode.system,
+                  label: Text('النظام'),
+                ),
+                ButtonSegment<ThemeMode>(
+                  value: ThemeMode.light,
+                  label: Text('فاتح'),
+                ),
+                ButtonSegment<ThemeMode>(
+                  value: ThemeMode.dark,
+                  label: Text('داكن'),
+                ),
+              ],
+              selected: {mode},
+              showSelectedIcon: false,
+              onSelectionChanged: (selection) {
+                controller?.setMode(selection.first);
+              },
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -808,7 +872,10 @@ class _RestorePreviewDialog extends StatelessWidget {
                         _PreviewRow(
                           label: 'إجمالي قيمة الحجوزات',
                           value:
-                              '${MoneyInput.format(preview.bookingsTotal)} ريال',
+                              Money.format(
+                                preview.bookingsTotal,
+                                withCurrency: true,
+                              ),
                           stacked: stacked,
                           boldValue: true,
                           ltrValue: true,
@@ -816,7 +883,10 @@ class _RestorePreviewDialog extends StatelessWidget {
                         _PreviewRow(
                           label: 'إجمالي المبالغ المدفوعة',
                           value:
-                              '${MoneyInput.format(preview.paymentsTotal)} ريال',
+                              Money.format(
+                                preview.paymentsTotal,
+                                withCurrency: true,
+                              ),
                           stacked: stacked,
                           boldValue: true,
                           ltrValue: true,
@@ -824,7 +894,10 @@ class _RestorePreviewDialog extends StatelessWidget {
                         _PreviewRow(
                           label: 'إجمالي المصروفات',
                           value:
-                              '${MoneyInput.format(preview.expensesTotal)} ريال',
+                              Money.format(
+                                preview.expensesTotal,
+                                withCurrency: true,
+                              ),
                           stacked: stacked,
                           boldValue: true,
                           ltrValue: true,
@@ -925,9 +998,9 @@ class _PreviewCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: context.colors.background,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.divider),
+        border: Border.all(color: context.colors.divider),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

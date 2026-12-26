@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../database_helper.dart';
 import '../theme/app_theme.dart';
+import '../utils/money.dart';
 import '../utils/money_input.dart';
 import '../utils/phone_layout.dart';
 import '../widgets/money_amount_field.dart';
@@ -111,12 +112,12 @@ class _DepositSettlementsPageState extends State<DepositSettlementsPage> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'مبلغ التأمين: ${MoneyInput.format((booking['security_deposit'] as num?) ?? 0, withCurrency: true)}',
+                      'مبلغ التأمين: ${Money.format((booking['security_deposit'] as num?) ?? 0, withCurrency: true)}',
                       style: amountStyle,
                     ),
                     if (pending)
                       Text(
-                        'المحتجز: ${MoneyInput.format((held as num?) ?? 0, withCurrency: true)}',
+                        'المحتجز: ${Money.format((held as num?) ?? 0, withCurrency: true)}',
                         style: amountStyle,
                       ),
                     Text('من ${booking['start_date']} إلى ${booking['end_date']}'),
@@ -130,7 +131,7 @@ class _DepositSettlementsPageState extends State<DepositSettlementsPage> {
                           vertical: 8,
                         ),
                         decoration: BoxDecoration(
-                          color: AppColors.successSurface,
+                          color: context.colors.successSurface,
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: const Text('مسوّى • سجل التأمين'),
@@ -139,7 +140,7 @@ class _DepositSettlementsPageState extends State<DepositSettlementsPage> {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_left),
+              const DisclosureChevron(),
             ],
           ),
         ),
@@ -270,7 +271,7 @@ class _DepositLedgerPageState extends State<DepositLedgerPage> {
     }
   }
 
-  String _money(num value) => MoneyInput.format(value, withCurrency: true);
+  String _money(num value) => Money.format(value, withCurrency: true);
 
   String _typeLabel(String? type) {
     switch (type) {
@@ -689,7 +690,7 @@ class _DepositLedgerPageState extends State<DepositLedgerPage> {
                                 vertical: 8,
                               ),
                               decoration: BoxDecoration(
-                                color: AppColors.neutralSurface,
+                                color: context.colors.neutralSurface,
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: const Text('ملغاة'),
