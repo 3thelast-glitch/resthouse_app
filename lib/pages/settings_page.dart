@@ -24,6 +24,37 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   bool _isLoading = false;
   bool _restoreLocked = false;
+  DateTime? _lastBackupAt;
+  bool _freshnessLoaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBackupFreshness();
+  }
+
+  Future<void> _loadBackupFreshness() async {
+    final freshness = await DatabaseHelper.instance.backupFreshness();
+    if (!mounted) return;
+    setState(() {
+      _lastBackupAt = freshness.lastBackupAt;
+      _freshnessLoaded = true;
+    });
+  }
+
+  String _relativeBackupDate(DateTime? at) {
+    if (at == null) return 'لا توجد نسخة بعد';
+    final local = at.toLocal();
+    final now = DateTime.now();
+    final days = DateTime(now.year, now.month, now.day)
+        .difference(DateTime(local.year, local.month, local.day))
+        .inDays;
+    if (days <= 0) return 'اليوم';
+    if (days == 1) return 'أمس';
+    if (days == 2) return 'منذ يومين';
+    if (days <= 10) return 'منذ $days أيام';
+    return 'منذ $days يوماً';
+  }
 
   String _timestamp() {
     final now = DateTime.now();
@@ -146,6 +177,7 @@ class _SettingsPageState extends State<SettingsPage> {
       );
       if (normalizedPath == null) return;
       await _writeStructuredBackup(normalizedPath);
+      await _loadBackupFreshness();
 
       if (!mounted) return;
       await showDialog<void>(
@@ -266,6 +298,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
         restoreStarted = true;
         await DatabaseHelper.instance.restoreBackupData(backup);
+        await _loadBackupFreshness();
         widget.onDatabaseRestored();
 
         if (!mounted) return;
@@ -456,6 +489,16 @@ class _SettingsPageState extends State<SettingsPage> {
                         color: AppColors.heading,
                       ),
                     ),
+                    const SizedBox(height: 12),
+                    if (_freshnessLoaded)
+                      Text(
+                        'آخر نسخة احتياطية: ${_relativeBackupDate(_lastBackupAt)}',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 13.sp(context),
+                          color: AppColors.secondaryText,
+                        ),
+                      ),
                     const SizedBox(height: 12),
                     Text(
                       'احمِ بيانات استراحتك من الضياع. يمكنك عمل نسخة احتياطية كاملة للملفات وحفظها على حاسوبك أو هاتفك واستعادتها في أي وقت.',

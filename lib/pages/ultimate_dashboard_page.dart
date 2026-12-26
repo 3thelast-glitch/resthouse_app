@@ -8,12 +8,15 @@ import 'package:fl_chart/fl_chart.dart';
 
 import '../database_helper.dart';
 import '../services/financial_summary_service.dart';
+import '../services/operations_task_service.dart';
 import '../utils/money_input.dart';
 import '../utils/phone_input.dart';
 import '../utils/phone_layout.dart';
 import '../widgets/money_amount_field.dart';
 import '../widgets/phone_field.dart';
 import 'deposit_settlement_page.dart';
+import 'settings_page.dart';
+import 'today_page.dart';
 
 class UltimateDashboardPage extends StatefulWidget {
   const UltimateDashboardPage({super.key});
@@ -46,6 +49,9 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
   double _netCash = 0.0;
   double _heldDeposits = 0.0;
   int _pendingDepositCount = 0;
+  int _todayTaskCount = 0;
+  DateTime? _lastBackupAt;
+  int _bookingsSinceBackup = 0;
   int _bookingsCount = 0;
   int _rentersCount = 0;
   int _activeBookingsCount = 0;
@@ -89,6 +95,13 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
     final depositEvents = await dbHelper.queryAllDepositEvents();
     final renters = await dbHelper.queryAllRenters();
     final pendingDeposits = await dbHelper.queryEndedBookingsWithPendingDeposit();
+    final freshness = await dbHelper.backupFreshness();
+    final todayTasks = OperationsTaskService.calculate(
+      bookings: bookings,
+      payments: payments,
+      refunds: refunds,
+      depositEvents: depositEvents,
+    );
     final summary = FinancialSummaryService.calculate(
       bookings: bookings,
       expenses: expenses,
@@ -160,6 +173,9 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
       _netCash = summary.netCash;
       _heldDeposits = summary.heldDeposits;
       _pendingDepositCount = pendingDeposits.length;
+      _todayTaskCount = todayTasks.length;
+      _lastBackupAt = freshness.lastBackupAt;
+      _bookingsSinceBackup = freshness.bookingsSinceBackup;
       _bookingsCount = bookings.length;
       _rentersCount = renters.length;
       _activeBookingsCount = activeCount;
@@ -816,6 +832,12 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                 },
               ),
               const SizedBox(height: 16),
+              if (_shouldShowBackupWarning) ...[
+                _buildBackupWarningBanner(),
+                const SizedBox(height: 12),
+              ],
+              _buildTodayTasksCard(),
+              const SizedBox(height: 16),
 
               if (!_hasRecordedData)
                 _buildDashboardEmptyState()
@@ -963,6 +985,16 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
   }
 
   Widget _pairRow(Widget left, Widget right) {
+    if (isLargeTextScale(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          left,
+          const SizedBox(height: 12),
+          right,
+        ],
+      );
+    }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -973,18 +1005,124 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
     );
   }
 
+  bool get _shouldShowBackupWarning {
+    if (_bookingsCount < 1 && _lastBackupAt == null) return false;
+    if (_lastBackupAt == null) return _bookingsCount >= 1;
+    final age = DateTime.now().toUtc().difference(_lastBackupAt!.toUtc());
+    return age > const Duration(days: 7) || _bookingsSinceBackup >= 5;
+  }
+
+  Widget _buildTodayTasksCard() {
+    final subtitle = _todayTaskCount == 0
+        ? 'لا مهام اليوم'
+        : '$_todayTaskCount';
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(AppRadius.card),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        onTap: () async {
+          await Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const TodayPage()),
+          );
+          if (!mounted) return;
+          await _loadDashboardData();
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            border: Border.all(color: AppColors.divider),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.today_outlined, color: AppColors.primary),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'مهام اليوم',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.heading,
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(color: AppColors.secondaryText),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_left, color: AppColors.secondaryText),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBackupWarningBanner() {
+    final message = _lastBackupAt == null
+        ? 'لا توجد نسخة احتياطية بعد — صدّر نسخة من الإعدادات'
+        : 'النسخة الاحتياطية قديمة — صدّر نسخة جديدة من الإعدادات';
+    return Material(
+      color: AppColors.warningSurface,
+      borderRadius: BorderRadius.circular(AppRadius.tile),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.tile),
+        onTap: () async {
+          await Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => SettingsPage(
+                onDatabaseRestored: () {
+                  _loadDashboardData();
+                },
+              ),
+            ),
+          );
+          if (!mounted) return;
+          await _loadDashboardData();
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.warning_amber_outlined,
+                color: AppColors.warningText,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  message,
+                  style: const TextStyle(
+                    color: AppColors.warningText,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildDashboardKpis() {
     final netCard = _buildMetricCard(
       title: 'الصافي بعد المصروفات',
       value: MoneyInput.format(_netCash, fractionDigits: 0, withCurrency: true),
       icon: Icons.account_balance_wallet,
-      color: _netCash >= 0 ? AppColors.primary : AppColors.errorText,
+      color: AppColors.netTeal,
     );
     final receivedCard = _buildMetricCard(
       title: 'المقبوض',
       value: MoneyInput.format(_received, fractionDigits: 0, withCurrency: true),
       icon: Icons.payments_outlined,
-      color: const Color(0xFF0F766E),
+      color: AppColors.receivedEmerald,
     );
     final outstandingCard = _buildMetricCard(
       title: 'المتبقي على المستأجرين',
@@ -994,7 +1132,8 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
         withCurrency: true,
       ),
       icon: Icons.pending_actions,
-      color: AppColors.warningText,
+      color: AppColors.outstandingOchre,
+      backgroundColor: AppColors.outstandingBackground,
     );
     final bookingsValueCard = _buildMetricCard(
       title: 'قيمة الحجوزات',
@@ -1004,7 +1143,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
         withCurrency: true,
       ),
       icon: Icons.monetization_on,
-      color: const Color(0xFF10B981),
+      color: AppColors.bookingsSlate,
     );
     final expensesCard = _buildMetricCard(
       title: 'المصروفات',
@@ -1014,7 +1153,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
         withCurrency: true,
       ),
       icon: Icons.payment,
-      color: const Color(0xFFEF4444),
+      color: AppColors.expensesTerracotta,
     );
     final refundsCard = _buildMetricCard(
       title: 'المسترد',
@@ -1297,6 +1436,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
     required String value,
     required IconData icon,
     required Color color,
+    Color backgroundColor = Colors.white,
   }) {
     final valueText = FittedBox(
       fit: BoxFit.scaleDown,
@@ -1328,9 +1468,11 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
     );
 
     return Card(
-      color: Colors.white,
+      color: backgroundColor,
       elevation: 1,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: isPhoneLayout(context)

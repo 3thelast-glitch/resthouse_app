@@ -75,6 +75,8 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
   String _bookingFilter = 'active'; // 'active' or 'archived'
   String _searchQuery = '';
   int _pendingDepositCount = 0;
+  bool _isLoaded = false;
+  String? _loadError;
 
   @override
   void initState() {
@@ -84,6 +86,9 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
   }
 
   Future<void> _loadData() async {
+    if (mounted && !_isLoaded) {
+      setState(() => _loadError = null);
+    }
     try {
       final bookings = await dbHelper.queryAllBookings();
       if (!mounted) return;
@@ -96,11 +101,29 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
         _bookings = bookings;
         _renters = renters;
         _pendingDepositCount = pendingDeposits.length;
+        _isLoaded = true;
+        _loadError = null;
       });
-    } catch (_) {
+    } catch (error) {
+      debugPrint('BookingManagerPage load failed: $error');
       if (!mounted) return;
-      rethrow;
+      if (!_isLoaded) {
+        setState(() => _loadError = 'تعذر تحميل البيانات');
+      }
     }
+  }
+
+  Map<String, dynamic> _renterForPhone(
+    Object? phone, {
+    Map<String, dynamic>? orElse,
+  }) {
+    for (final renter in _renters) {
+      if (renter['phone'] == phone) return renter;
+    }
+    for (final renter in _renters) {
+      if (PhoneInput.sameNumber(renter['phone'], phone)) return renter;
+    }
+    return orElse ?? {'full_name': 'مستأجر غير معروف'};
   }
 
   /// Formats a date showing both Gregorian and Hijri side-by-side
@@ -932,10 +955,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
     String? depositError;
     String selectedStatus = booking['status'] ?? 'confirmed';
 
-    final renter = _renters.firstWhere(
-      (r) => r['phone'] == booking['phone'],
-      orElse: () => {'full_name': 'مستأجر غير معروف'},
-    );
+    final renter = _renterForPhone(booking['phone']);
 
     showDialog(
       context: context,
@@ -1373,6 +1393,33 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_loadError != null && !_isLoaded) {
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_loadError!),
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: _loadData,
+                child: const Text('إعادة المحاولة'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (!_isLoaded) {
+      return const Scaffold(
+        backgroundColor: AppColors.background,
+        body: Center(
+          child: CircularProgressIndicator(color: AppColors.primary),
+        ),
+      );
+    }
+
     final todayStr = DateTime.now().toString().split(' ')[0];
     final activeBookingsCount = _bookings
         .where((b) => BookingStatusService.isActive(b, todayStr))
@@ -2278,9 +2325,9 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
     final todayStr = DateTime.now().toString().split(' ')[0];
     final normalizedQuery = _searchQuery.trim().toLowerCase();
     final filtered = _bookings.where((b) {
-      final renter = _renters.firstWhere(
-        (r) => r['phone'] == b['phone'],
-        orElse: () => const <String, dynamic>{},
+      final renter = _renterForPhone(
+        b['phone'],
+        orElse: const <String, dynamic>{},
       );
       final matchesSearch =
           normalizedQuery.isEmpty ||
@@ -2320,10 +2367,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
       itemCount: sorted.length,
       itemBuilder: (context, index) {
         final booking = sorted[index];
-        final renter = _renters.firstWhere(
-          (r) => r['phone'] == booking['phone'],
-          orElse: () => {'full_name': 'مستأجر غير معروف'},
-        );
+        final renter = _renterForPhone(booking['phone']);
 
         if (isCompact) {
           return _buildPhoneBookingCard(booking, renter);
@@ -2856,10 +2900,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
 
     return Column(
       children: bookingsOnDay.map((booking) {
-        final renter = _renters.firstWhere(
-          (r) => r['phone'] == booking['phone'],
-          orElse: () => {'full_name': 'مستأجر غير معروف'},
-        );
+        final renter = _renterForPhone(booking['phone']);
 
         return Container(
           margin: const EdgeInsets.symmetric(vertical: 8),

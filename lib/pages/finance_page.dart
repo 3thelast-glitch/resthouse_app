@@ -10,14 +10,51 @@ import '../utils/phone_layout.dart';
 import '../widgets/money_amount_field.dart';
 import 'deposit_settlement_page.dart';
 
+/// In-memory finance year selection for the current app session.
+/// MainShell recreates FinancePage on tab changes, so instance state alone
+/// cannot keep the chosen years after leaving and re-entering the page.
+class _FinanceYearSession {
+  static bool _initialized = false;
+  static int selectedYear = DateTime.now().year;
+  static int comparisonYear = DateTime.now().year;
+  static int compMonthYear = DateTime.now().year;
+  static int compYear1 = DateTime.now().year;
+  static int compYear2 = DateTime.now().year;
+
+  static void ensureInitialized() {
+    if (_initialized) return;
+    final year = DateTime.now().year;
+    selectedYear = year;
+    comparisonYear = year;
+    compMonthYear = year;
+    compYear1 = year;
+    compYear2 = year;
+    _initialized = true;
+  }
+
+  static void resetForTesting() {
+    _initialized = false;
+  }
+}
+
 class FinancePage extends StatefulWidget {
   const FinancePage({super.key});
+
+  @visibleForTesting
+  static void resetRememberedYearsForTesting() {
+    _FinancePageState.resetRememberedYearsForTesting();
+  }
 
   @override
   State<FinancePage> createState() => _FinancePageState();
 }
 
 class _FinancePageState extends State<FinancePage> {
+  @visibleForTesting
+  static void resetRememberedYearsForTesting() {
+    _FinanceYearSession.resetForTesting();
+  }
+
   final dbHelper = DatabaseHelper.instance;
   double _bookingsValue = 0.0;
   double _pendingBookingsValue = 0.0;
@@ -42,6 +79,7 @@ class _FinancePageState extends State<FinancePage> {
   bool _cashBasisChart = true;
   List<int> _availableYears = [DateTime.now().year];
   bool _isLoaded = false;
+  String? _loadError;
 
   List<int> _getYearRange() {
     final currentYear = DateTime.now().year;
@@ -103,12 +141,33 @@ class _FinancePageState extends State<FinancePage> {
   }
 
   void _normalizeSelectedYears() {
-    final fallback = _availableYears.first;
-    if (!_availableYears.contains(_selectedYear)) _selectedYear = fallback;
-    if (!_availableYears.contains(_comparisonYear)) _comparisonYear = fallback;
-    if (!_availableYears.contains(_compMonthYear)) _compMonthYear = fallback;
-    if (!_availableYears.contains(_compYear1)) _compYear1 = fallback;
-    if (!_availableYears.contains(_compYear2)) _compYear2 = fallback;
+    final years = _getYearRange();
+    final fallback = years.contains(DateTime.now().year)
+        ? DateTime.now().year
+        : years.first;
+    if (!years.contains(_selectedYear)) _selectedYear = fallback;
+    if (!years.contains(_comparisonYear)) _comparisonYear = fallback;
+    if (!years.contains(_compMonthYear)) _compMonthYear = fallback;
+    if (!years.contains(_compYear1)) _compYear1 = fallback;
+    if (!years.contains(_compYear2)) _compYear2 = fallback;
+    _persistSelectedYears();
+  }
+
+  void _persistSelectedYears() {
+    _FinanceYearSession.selectedYear = _selectedYear;
+    _FinanceYearSession.comparisonYear = _comparisonYear;
+    _FinanceYearSession.compMonthYear = _compMonthYear;
+    _FinanceYearSession.compYear1 = _compYear1;
+    _FinanceYearSession.compYear2 = _compYear2;
+  }
+
+  void _restoreSelectedYears() {
+    _FinanceYearSession.ensureInitialized();
+    _selectedYear = _FinanceYearSession.selectedYear;
+    _comparisonYear = _FinanceYearSession.comparisonYear;
+    _compMonthYear = _FinanceYearSession.compMonthYear;
+    _compYear1 = _FinanceYearSession.compYear1;
+    _compYear2 = _FinanceYearSession.compYear2;
   }
 
   // Advanced filter state
@@ -118,7 +177,7 @@ class _FinancePageState extends State<FinancePage> {
 
   // Comparison state
   bool _showComparison = false;
-  late int _comparisonYear;
+  int _comparisonYear = DateTime.now().year;
 
   // Comparison tab state
   int _activeTab = 0; // 0 for report, 1 for comparison
@@ -127,7 +186,7 @@ class _FinancePageState extends State<FinancePage> {
   int _compMonth1 = DateTime.now().month;
   int _compMonth2 = (DateTime.now().month == 1) ? 12 : DateTime.now().month - 1;
   int _compYear1 = DateTime.now().year;
-  late int _compYear2;
+  int _compYear2 = DateTime.now().year;
 
   final List<String> _categories = [
     'راتب عامل',
@@ -150,12 +209,17 @@ class _FinancePageState extends State<FinancePage> {
   @override
   void initState() {
     super.initState();
-    _comparisonYear = DateTime.now().year;
-    _compYear2 = DateTime.now().year;
+    _restoreSelectedYears();
     _loadFinance();
   }
 
   Future<void> _loadFinance() async {
+    if (mounted) {
+      setState(() {
+        _loadError = null;
+        _isLoaded = false;
+      });
+    }
     try {
       final bookings = await dbHelper.queryAllBookings();
       if (!mounted) return;
@@ -184,10 +248,15 @@ class _FinancePageState extends State<FinancePage> {
         _normalizeSelectedYears();
         _applyFilter();
         _isLoaded = true;
+        _loadError = null;
       });
-    } catch (_) {
+    } catch (error) {
+      debugPrint('FinancePage load failed: $error');
       if (!mounted) return;
-      rethrow;
+      setState(() {
+        _isLoaded = false;
+        _loadError = 'تعذر تحميل البيانات';
+      });
     }
   }
 
@@ -853,6 +922,7 @@ class _FinancePageState extends State<FinancePage> {
                     if (value != null) {
                       setState(() {
                         _selectedYear = value;
+                        _persistSelectedYears();
                         _applyFilter();
                       });
                     }
@@ -934,6 +1004,7 @@ class _FinancePageState extends State<FinancePage> {
                       if (value != null) {
                         setState(() {
                           _comparisonYear = value;
+                          _persistSelectedYears();
                         });
                       }
                     },
@@ -1050,6 +1121,24 @@ class _FinancePageState extends State<FinancePage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_loadError != null) {
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_loadError!),
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: _loadFinance,
+                child: const Text('إعادة المحاولة'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     if (!_isLoaded) {
       return const Scaffold(
         backgroundColor: AppColors.background,
@@ -1243,87 +1332,64 @@ class _FinancePageState extends State<FinancePage> {
         _buildCard(
           'الصافي بعد المصروفات',
           netIncome,
-          netIncome >= 0 ? AppColors.primary : AppColors.errorText,
+          AppColors.netTeal,
           Icons.account_balance,
           caption: netCaption,
         ),
         const SizedBox(height: 12),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: _buildCard(
-                'المقبوض',
-                _received,
-                const Color(0xFF0F766E),
-                Icons.payments_outlined,
-                caption: 'حسب تاريخ الدفع، ويشمل دفعات الحجوزات الملغاة',
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _buildCard(
-                'المتبقي على المستأجرين',
-                _outstanding,
-                AppColors.warningText,
-                Icons.pending_actions,
-                caption: 'لحجوزات هذه الفترة',
-                details: outstandingDetails,
-              ),
-            ),
-          ],
+        _kpiPair(
+          _buildCard(
+            'المقبوض',
+            _received,
+            AppColors.receivedEmerald,
+            Icons.payments_outlined,
+            caption: 'حسب تاريخ الدفع، ويشمل دفعات الحجوزات الملغاة',
+          ),
+          _buildCard(
+            'المتبقي على المستأجرين',
+            _outstanding,
+            AppColors.outstandingOchre,
+            Icons.pending_actions,
+            caption: 'لحجوزات هذه الفترة',
+            details: outstandingDetails,
+            backgroundColor: AppColors.outstandingBackground,
+          ),
         ),
         const SizedBox(height: 12),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: _buildCard(
-                'قيمة الحجوزات',
-                _bookingsValue,
-                const Color(0xFF10B981),
-                Icons.monetization_on_outlined,
-                caption: 'حسب تاريخ بداية الحجز، دون الملغاة',
-                details: bookingsDetails,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _buildCard(
-                'المصروفات',
-                _totalExpenses,
-                const Color(0xFFEF4444),
-                Icons.arrow_downward,
-                caption: 'حسب تاريخ المصروف',
-              ),
-            ),
-          ],
+        _kpiPair(
+          _buildCard(
+            'قيمة الحجوزات',
+            _bookingsValue,
+            AppColors.bookingsSlate,
+            Icons.monetization_on_outlined,
+            caption: 'حسب تاريخ بداية الحجز، دون الملغاة',
+            details: bookingsDetails,
+          ),
+          _buildCard(
+            'المصروفات',
+            _totalExpenses,
+            AppColors.expensesTerracotta,
+            Icons.arrow_downward,
+            caption: 'حسب تاريخ المصروف',
+          ),
         ),
         const SizedBox(height: 12),
         if (isPhoneLayout(context))
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: _buildCard(
-                  'المسترد',
-                  _refundsTotal,
-                  AppColors.errorText,
-                  Icons.undo,
-                  caption: 'حسب تاريخ الاسترداد',
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _buildCard(
-                  'مبالغ مخصومة من التأمين',
-                  _deductedDeposits,
-                  AppColors.primary,
-                  Icons.remove_circle_outline,
-                  caption: 'تعويض عن أضرار أو مخالفات، ويدخل في صافي النقد',
-                ),
-              ),
-            ],
+          _kpiPair(
+            _buildCard(
+              'المسترد',
+              _refundsTotal,
+              AppColors.errorText,
+              Icons.undo,
+              caption: 'حسب تاريخ الاسترداد',
+            ),
+            _buildCard(
+              'مبالغ مخصومة من التأمين',
+              _deductedDeposits,
+              AppColors.primary,
+              Icons.remove_circle_outline,
+              caption: 'تعويض عن أضرار أو مخالفات، ويدخل في صافي النقد',
+            ),
           )
         else ...[
           _buildCard(
@@ -1500,7 +1566,12 @@ class _FinancePageState extends State<FinancePage> {
                       value: _compMonthYear,
                       items: _getYearRange(),
                       onChanged: (val) {
-                        if (val != null) setState(() => _compMonthYear = val);
+                        if (val != null) {
+                          setState(() {
+                            _compMonthYear = val;
+                            _persistSelectedYears();
+                          });
+                        }
                       },
                     ),
                     const SizedBox(width: 24),
@@ -1555,7 +1626,12 @@ class _FinancePageState extends State<FinancePage> {
                     value: _compYear1,
                     items: _getYearRange(),
                     onChanged: (val) {
-                      if (val != null) setState(() => _compYear1 = val);
+                      if (val != null) {
+                        setState(() {
+                          _compYear1 = val;
+                          _persistSelectedYears();
+                        });
+                      }
                     },
                   ),
                   const SizedBox(width: 32),
@@ -1571,7 +1647,12 @@ class _FinancePageState extends State<FinancePage> {
                     value: _compYear2,
                     items: _getYearRange(),
                     onChanged: (val) {
-                      if (val != null) setState(() => _compYear2 = val);
+                      if (val != null) {
+                        setState(() {
+                          _compYear2 = val;
+                          _persistSelectedYears();
+                        });
+                      }
                     },
                   ),
                 ],
@@ -1761,7 +1842,7 @@ class _FinancePageState extends State<FinancePage> {
           'قيمة الحجوزات',
           dataA['revenue']!,
           dataB['revenue']!,
-          AppColors.successText,
+          AppColors.bookingsSlate,
           Icons.monetization_on_outlined,
         ),
         const SizedBox(height: 12),
@@ -1769,7 +1850,7 @@ class _FinancePageState extends State<FinancePage> {
           'المقبوض',
           dataA['received'] ?? 0.0,
           dataB['received'] ?? 0.0,
-          const Color(0xFF0F766E),
+          AppColors.receivedEmerald,
           Icons.payments_outlined,
         ),
         const SizedBox(height: 12),
@@ -1777,7 +1858,7 @@ class _FinancePageState extends State<FinancePage> {
           'المتبقي',
           dataA['outstanding'] ?? 0.0,
           dataB['outstanding'] ?? 0.0,
-          AppColors.warningText,
+          AppColors.outstandingOchre,
           Icons.pending_actions,
         ),
         const SizedBox(height: 12),
@@ -1793,7 +1874,7 @@ class _FinancePageState extends State<FinancePage> {
           'إجمالي المصروفات',
           dataA['expenses']!,
           dataB['expenses']!,
-          AppColors.errorText,
+          AppColors.expensesTerracotta,
           Icons.arrow_downward,
         ),
         const SizedBox(height: 12),
@@ -1801,7 +1882,7 @@ class _FinancePageState extends State<FinancePage> {
           'الصافي بعد المصروفات',
           dataA['net']!,
           dataB['net']!,
-          AppColors.primary,
+          AppColors.netTeal,
           Icons.account_balance,
         ),
         const SizedBox(height: 12),
@@ -2321,6 +2402,27 @@ class _FinancePageState extends State<FinancePage> {
     );
   }
 
+  Widget _kpiPair(Widget left, Widget right) {
+    if (isLargeTextScale(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          left,
+          const SizedBox(height: 12),
+          right,
+        ],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: left),
+        const SizedBox(width: 12),
+        Expanded(child: right),
+      ],
+    );
+  }
+
   Widget _buildCard(
     String title,
     double amount,
@@ -2328,6 +2430,7 @@ class _FinancePageState extends State<FinancePage> {
     IconData icon, {
     String? caption,
     List<String> details = const [],
+    Color backgroundColor = Colors.white,
   }) {
     final detailsColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2391,10 +2494,12 @@ class _FinancePageState extends State<FinancePage> {
     );
 
     return Card(
-      color: Colors.white,
+      color: backgroundColor,
       elevation: 2,
       shadowColor: Colors.black.withAlpha(13),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: isPhoneLayout(context)
