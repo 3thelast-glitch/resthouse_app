@@ -147,7 +147,7 @@ void main() {
       await tester.enterText(find.byType(TextField).first, '80');
       await tester.pump();
       expect(
-        find.text('سيُخصم 80.00 ر.س، ويتبقى للعميل 220.00 ر.س'),
+        find.text('سيُخصم 80 ر.س، ويتبقى للعميل 220 ر.س'),
         findsOneWidget,
       );
       await tester.tap(find.text('تلفيات'));

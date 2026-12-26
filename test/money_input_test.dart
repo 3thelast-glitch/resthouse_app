@@ -88,6 +88,15 @@ void main() {
     expect(MoneyInput.formatForField('٣٠٠'), '300.00');
   });
 
+  test('display amounts omit decimals for whole riyals and keep two otherwise', () {
+    expect(Money.format(300), '300');
+    expect(Money.format(1000), '1,000');
+    expect(Money.format(1500.5), '1,500.50');
+    expect(Money.format(80, withCurrency: true), '80 ر.س');
+    expect(Money.format(220.5, withCurrency: true), '220.50 ر.س');
+    expect(Money.format(-1250, withCurrency: true), '-1,250 ر.س');
+  });
+
   test('display to parse round-trip keeps the same minor units', () {
     const samples = <num>[0, 300, 1500.5, 123.45, 999999999.99];
     for (final value in samples) {

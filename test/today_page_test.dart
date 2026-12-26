@@ -105,8 +105,8 @@ void main() {
           find.text('تأمين بانتظار التسوية للحجز #$endedBookingId'),
           findsOneWidget,
         );
-        expect(find.text('800 ريال'), findsOneWidget);
-        expect(find.text('300 ريال'), findsOneWidget);
+        expect(find.text('800 ر.س'), findsOneWidget);
+        expect(find.text('300 ر.س'), findsOneWidget);
         expect(find.text('لا مهام لليوم'), findsNothing);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
