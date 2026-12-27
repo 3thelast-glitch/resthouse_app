@@ -7,6 +7,7 @@ import '../database_helper.dart';
 import '../services/document_service.dart';
 import '../services/document_share.dart';
 import '../services/financial_summary_service.dart';
+import '../services/statistics_service.dart';
 import '../utils/money.dart';
 import '../utils/money_input.dart';
 import '../utils/phone_layout.dart';
@@ -83,6 +84,7 @@ class _FinancePageState extends State<FinancePage> {
   List<int> _availableYears = [DateTime.now().year];
   bool _isLoaded = false;
   bool _exportingReport = false;
+  bool _exportingStats = false;
   String? _loadError;
 
   List<int> _getYearRange() {
@@ -360,16 +362,73 @@ class _FinancePageState extends State<FinancePage> {
     }
   }
 
-  Widget _buildExportReportButton() {
-    return SizedBox(
-      width: double.infinity,
-      child: FilledButton.icon(
-        onPressed: _exportingReport ? null : _exportFinancialReportPdf,
-        icon: const Icon(Icons.picture_as_pdf_outlined),
-        label: Text(
-          _exportingReport ? 'جاري التصدير…' : 'تصدير التقرير PDF',
+  StatisticsReportData _statisticsReportData() {
+    return StatisticsReportData.fromPeriod(
+      bookings: _allBookings,
+      expenses: _allExpenses,
+      payments: _allPayments,
+      refunds: _allRefunds,
+      depositEvents: _allDepositEvents,
+      renters: _allRenters,
+      year: _selectedYear,
+      months: _activeMonths(),
+    );
+  }
+
+  Future<void> _exportStatisticsReportPdf() async {
+    if (_exportingStats) return;
+    setState(() => _exportingStats = true);
+    try {
+      final data = _statisticsReportData();
+      await DocumentShare.shareStatisticsReport(
+        data: data,
+        filename: 'statistics-report-$_selectedYear.pdf',
+      );
+    } catch (error) {
+      debugPrint('Finance statistics PDF export failed: $error');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('تعذر تصدير تقرير الإحصائيات.'),
+          backgroundColor: context.colors.errorText,
         ),
+      );
+    } finally {
+      if (mounted) setState(() => _exportingStats = false);
+    }
+  }
+
+  Widget _buildExportReportButton() {
+    final financial = FilledButton.icon(
+      onPressed: _exportingReport ? null : _exportFinancialReportPdf,
+      icon: const Icon(Icons.picture_as_pdf_outlined),
+      label: Text(
+        _exportingReport ? 'جاري التصدير…' : 'تصدير التقرير PDF',
       ),
+    );
+    final statistics = OutlinedButton.icon(
+      onPressed: _exportingStats ? null : _exportStatisticsReportPdf,
+      icon: const Icon(Icons.insights_outlined),
+      label: Text(
+        _exportingStats ? 'جاري التصدير…' : 'تقرير الإحصائيات',
+      ),
+    );
+    if (isPhoneLayout(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          financial,
+          const SizedBox(height: 8),
+          statistics,
+        ],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(child: financial),
+        const SizedBox(width: 8),
+        Expanded(child: statistics),
+      ],
     );
   }
 
