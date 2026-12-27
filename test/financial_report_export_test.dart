@@ -66,6 +66,7 @@ void main() {
       await tester.pumpWidget(const MaterialApp(home: FinancePage()));
       await waitForFinance(tester);
       expect(find.text('تصدير التقرير PDF'), findsOneWidget);
+      expect(find.text('تقرير الإحصائيات'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox.shrink());
