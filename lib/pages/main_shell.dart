@@ -223,7 +223,7 @@ class _MainShellPageState extends State<MainShellPage> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'الإصدار 1.0.3',
+                    'الإصدار 1.0.4',
                     style: Theme.of(context).textTheme.labelSmall,
                   ),
                 ),

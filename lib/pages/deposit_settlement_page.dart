@@ -26,7 +26,10 @@ int daysSinceCheckout(Object? endDate, {DateTime? now}) {
 
 /// Lists ended bookings whose deposit is still held, without a blocking modal queue.
 class DepositSettlementsPage extends StatefulWidget {
-  const DepositSettlementsPage({super.key});
+  const DepositSettlementsPage({super.key, this.bookingId});
+
+  /// When set, the list focuses that booking's settlement card.
+  final int? bookingId;
 
   @override
   State<DepositSettlementsPage> createState() => _DepositSettlementsPageState();
@@ -34,12 +37,15 @@ class DepositSettlementsPage extends StatefulWidget {
 
 class _DepositSettlementsPageState extends State<DepositSettlementsPage> {
   final _helper = DatabaseHelper.instance;
+  final _focusedCardKey = GlobalKey();
   bool _showHistory = false;
   List<Map<String, dynamic>> _pending = [];
   List<Map<String, dynamic>> _history = [];
   Map<String, String> _renterNames = {};
+  Map<String, dynamic>? _focusedBooking;
   bool _loading = true;
   String? _error;
+  bool _didScrollToFocus = false;
 
   @override
   void initState() {
@@ -55,16 +61,40 @@ class _DepositSettlementsPageState extends State<DepositSettlementsPage> {
       if (!mounted) return;
       final renters = await _helper.queryAllRenters();
       if (!mounted) return;
+      Map<String, dynamic>? focused;
+      final focusId = widget.bookingId;
+      if (focusId != null) {
+        final bookings = await _helper.queryAllBookings();
+        if (!mounted) return;
+        for (final booking in bookings) {
+          if (booking['id'] == focusId) {
+            final summary = await _helper.queryDepositSummary(focusId);
+            if (!mounted) return;
+            focused = {
+              ...booking,
+              'held_deposit': summary['held'] ?? 0,
+            };
+            break;
+          }
+        }
+      }
+      final inPending = pending.any((row) => row['id'] == focusId);
+      final inHistory = history.any((row) => row['id'] == focusId);
       setState(() {
         _pending = pending;
         _history = history;
+        _focusedBooking = focused;
         _renterNames = {
           for (final renter in renters)
             renter['phone'].toString(): renter['full_name'].toString(),
         };
+        if (focusId != null && !inPending && inHistory) {
+          _showHistory = true;
+        }
         _loading = false;
         _error = null;
       });
+      _scheduleScrollToFocus();
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -72,6 +102,35 @@ class _DepositSettlementsPageState extends State<DepositSettlementsPage> {
         _error = 'تعذر تحميل تأمينات بانتظار التسوية.';
       });
     }
+  }
+
+  void _scheduleScrollToFocus() {
+    if (widget.bookingId == null || _didScrollToFocus) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _focusedCardKey.currentContext;
+      if (target == null) return;
+      _didScrollToFocus = true;
+      Scrollable.ensureVisible(
+        target,
+        duration: const Duration(milliseconds: 250),
+        alignment: 0.1,
+      );
+    });
+  }
+
+  List<Map<String, dynamic>> _visibleBookings({
+    required List<Map<String, dynamic>> bookings,
+    required bool pending,
+  }) {
+    final focusId = widget.bookingId;
+    if (focusId == null) return bookings;
+    final matched = bookings.where((row) => row['id'] == focusId).toList();
+    if (matched.isNotEmpty) return matched;
+    if (!pending && _showHistory) return matched;
+    if (pending && !_showHistory && _focusedBooking != null) {
+      return [_focusedBooking!];
+    }
+    return matched;
   }
 
   Future<void> _openLedger(int bookingId) async {
@@ -91,9 +150,17 @@ class _DepositSettlementsPageState extends State<DepositSettlementsPage> {
     final amountStyle = tabularAmountStyle(
       Theme.of(context).textTheme.bodyMedium,
     );
+    final focused = widget.bookingId != null && booking['id'] == widget.bookingId;
     return Card(
+      key: focused ? _focusedCardKey : ValueKey('settlementCard-${booking['id']}'),
       margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      color: focused ? context.colors.selectedSurface : null,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: focused
+            ? BorderSide(color: context.colors.primary, width: 2)
+            : BorderSide.none,
+      ),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: () => _openLedger(booking['id'] as int),
@@ -153,15 +220,16 @@ class _DepositSettlementsPageState extends State<DepositSettlementsPage> {
     required String emptyText,
     required bool pending,
   }) {
-    if (bookings.isEmpty) {
+    final visible = _visibleBookings(bookings: bookings, pending: pending);
+    if (visible.isEmpty) {
       return Center(child: Text(emptyText));
     }
     return ListView.separated(
       padding: const EdgeInsets.all(16),
-      itemCount: bookings.length,
+      itemCount: visible.length,
       separatorBuilder: (_, _) => const SizedBox(height: 8),
       itemBuilder: (context, index) =>
-          _bookingTile(bookings[index], pending: pending),
+          _bookingTile(visible[index], pending: pending),
     );
   }
 

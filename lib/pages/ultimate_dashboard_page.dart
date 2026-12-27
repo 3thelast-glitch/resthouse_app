@@ -46,8 +46,10 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
   double _received = 0.0;
   double _refundsTotal = 0.0;
   double _outstanding = 0.0;
+  double _overdueOutstanding = 0.0;
   double _totalExpenses = 0.0;
   double _netCash = 0.0;
+  double _deductedDeposits = 0.0;
   double _heldDeposits = 0.0;
   int _pendingDepositCount = 0;
   int _todayTaskCount = 0;
@@ -110,6 +112,11 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
       refunds: refunds,
       depositEvents: depositEvents,
     );
+    final overdueOutstanding = OperationsTaskService.overdueOutstandingAmount(
+      bookings: bookings,
+      payments: payments,
+      refunds: refunds,
+    );
 
     // حساب الحجوزات النشطة (التي تنتهي اليوم أو مستقبلاً)
     final todayStr = DateTime.now().toString().split(' ')[0];
@@ -170,8 +177,10 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
       _received = summary.netReceived;
       _refundsTotal = summary.refundsTotal;
       _outstanding = summary.outstandingBalance;
+      _overdueOutstanding = overdueOutstanding;
       _totalExpenses = summary.expenses;
       _netCash = summary.netCash;
+      _deductedDeposits = summary.deductedDeposits;
       _heldDeposits = summary.heldDeposits;
       _pendingDepositCount = pendingDeposits.length;
       _todayTaskCount = todayTasks.length;
@@ -714,7 +723,7 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
         ),
       );
     }
-    // صافي النقد من المحرك المالي، ويشمل خصومات التأمين.
+    // صافي النقد من المحرك المالي: صافي المقبوض ناقص المصروفات فقط.
 
     return Scaffold(
       backgroundColor: context.colors.background,
@@ -1157,6 +1166,15 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
       icon: Icons.account_balance_wallet,
       color: context.colors.netTeal,
     );
+    final deductedDepositsCard = _deductedDeposits > 0
+        ? _buildMetricCard(
+            title: 'تأمينات مخصومة',
+            value: Money.format(_deductedDeposits, withCurrency: true),
+            icon: Icons.remove_circle_outline,
+            color: context.colors.primary,
+            subtitle: 'خارج إيراد الإيجار والصافي',
+          )
+        : null;
     final receivedCard = _buildMetricCard(
       title: 'المقبوض',
       value: Money.format(_received, withCurrency: true),
@@ -1169,6 +1187,10 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
       icon: Icons.pending_actions,
       color: context.colors.outstandingOchre,
       backgroundColor: context.colors.outstandingBackground,
+      subtitle: _overdueOutstanding > 0
+          ? 'منها متأخر: ${Money.format(_overdueOutstanding, withCurrency: true)}'
+          : null,
+      subtitleColor: context.colors.expensesTerracotta,
     );
     final bookingsValueCard = _buildMetricCard(
       title: 'قيمة الحجوزات',
@@ -1214,6 +1236,10 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           netCard,
+          if (deductedDepositsCard != null) ...[
+            const SizedBox(height: 12),
+            deductedDepositsCard,
+          ],
           const SizedBox(height: 12),
           _pairRow(receivedCard, outstandingCard),
           const SizedBox(height: 12),
@@ -1239,6 +1265,10 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
             Expanded(child: outstandingCard),
           ],
         ),
+        if (deductedDepositsCard != null) ...[
+          const SizedBox(height: 12),
+          deductedDepositsCard,
+        ],
         const SizedBox(height: 12),
         Row(
           children: [
@@ -1498,6 +1528,8 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
     required IconData icon,
     required Color color,
     Color? backgroundColor,
+    String? subtitle,
+    Color? subtitleColor,
   }) {
     final valueText = FittedBox(
       fit: BoxFit.scaleDown,
@@ -1553,6 +1585,19 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                   titleText,
                   const SizedBox(height: 4),
                   valueText,
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      subtitle,
+                      style: tabularAmountStyle(
+                        TextStyle(
+                          fontSize: 11.sp(context),
+                          fontWeight: FontWeight.w700,
+                          color: subtitleColor ?? context.colors.expensesTerracotta,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               )
             : Row(
@@ -1566,6 +1611,21 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
                         titleText,
                         const SizedBox(height: 4),
                         valueText,
+                        if (subtitle != null) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            subtitle,
+                            style: tabularAmountStyle(
+                              TextStyle(
+                                fontSize: 11.sp(context),
+                                fontWeight: FontWeight.w700,
+                                color:
+                                    subtitleColor ??
+                                    context.colors.expensesTerracotta,
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),

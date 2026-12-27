@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../database_helper.dart';
+import '../services/document_share.dart';
 import '../theme/app_theme.dart';
 import '../utils/money_input.dart';
 import '../widgets/money_amount_field.dart';
@@ -124,6 +125,23 @@ class _BookingPaymentsDialogState extends State<BookingPaymentsDialog> {
       await _load();
     } catch (_) {
       if (mounted) setState(() => _error = 'تعذر إلغاء الدفعة. حاول مرة أخرى.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _shareReceipt(Map<String, dynamic> payment) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await DocumentShare.sharePaymentReceipt(
+        bookingId: widget.bookingId,
+        paymentId: payment['id'] as int,
+      );
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'تعذر مشاركة الإيصال.');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -434,6 +452,13 @@ class _BookingPaymentsDialogState extends State<BookingPaymentsDialog> {
                                                   ),
                                             icon: const Icon(Icons.replay),
                                             label: const Text('استرداد'),
+                                          ),
+                                          TextButton.icon(
+                                            onPressed: _busy
+                                                ? null
+                                                : () => _shareReceipt(payment),
+                                            icon: const Icon(Icons.share_outlined),
+                                            label: const Text('مشاركة الإيصال'),
                                           ),
                                         ],
                                       ),

@@ -4,6 +4,8 @@ import '../theme/app_theme.dart';
 import '../utils/responsive.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../database_helper.dart';
+import '../services/document_service.dart';
+import '../services/document_share.dart';
 import '../services/financial_summary_service.dart';
 import '../utils/money.dart';
 import '../utils/money_input.dart';
@@ -65,7 +67,6 @@ class _FinancePageState extends State<FinancePage> {
   double _pendingOutstanding = 0.0;
   double _outstandingAllPeriods = 0.0;
   double _netCash = 0.0;
-  double _totalCashOnHand = 0.0;
   double _totalSecurityDeposit = 0.0;
   double _deductedDeposits = 0.0;
   int _pendingDepositCount = 0;
@@ -77,9 +78,11 @@ class _FinancePageState extends State<FinancePage> {
   List<Map<String, dynamic>> _allPayments = [];
   List<Map<String, dynamic>> _allRefunds = [];
   List<Map<String, dynamic>> _allDepositEvents = [];
+  List<Map<String, dynamic>> _allRenters = [];
   bool _cashBasisChart = true;
   List<int> _availableYears = [DateTime.now().year];
   bool _isLoaded = false;
+  bool _exportingReport = false;
   String? _loadError;
 
   List<int> _getYearRange() {
@@ -232,6 +235,8 @@ class _FinancePageState extends State<FinancePage> {
       if (!mounted) return;
       final depositEvents = await dbHelper.queryAllDepositEvents();
       if (!mounted) return;
+      final renters = await dbHelper.queryAllRenters();
+      if (!mounted) return;
       final pendingDeposits = await dbHelper
           .queryEndedBookingsWithPendingDeposit();
       if (!mounted) return;
@@ -243,6 +248,7 @@ class _FinancePageState extends State<FinancePage> {
         _allPayments = payments;
         _allRefunds = refunds;
         _allDepositEvents = depositEvents;
+        _allRenters = renters;
         _pendingDepositCount = pendingDeposits.length;
         _distinctDescriptions = distinctDescs;
         _availableYears = _collectAvailableYears(bookings, expenses);
@@ -292,7 +298,79 @@ class _FinancePageState extends State<FinancePage> {
     _deductedDeposits = summary.deductedDeposits;
     _totalExpenses = summary.expenses;
     _netCash = summary.netCash;
-    _totalCashOnHand = summary.totalCashOnHand;
+  }
+
+  String _periodLabel() {
+    const monthNames = [
+      'يناير',
+      'فبراير',
+      'مارس',
+      'أبريل',
+      'مايو',
+      'يونيو',
+      'يوليو',
+      'أغسطس',
+      'سبتمبر',
+      'أكتوبر',
+      'نوفمبر',
+      'ديسمبر',
+    ];
+    if (_fullYearSelected) return 'السنة كاملة $_selectedYear';
+    final months = _selectedMonths.toList()..sort();
+    if (months.length == 1) {
+      return '${monthNames[months.first - 1]} $_selectedYear';
+    }
+    return '${months.map((month) => monthNames[month - 1]).join('، ')} $_selectedYear';
+  }
+
+  FinancialReportData _financialReportData() {
+    return FinancialReportData.fromPeriod(
+      bookings: _allBookings,
+      expenses: _allExpenses,
+      payments: _allPayments,
+      refunds: _allRefunds,
+      depositEvents: _allDepositEvents,
+      renters: _allRenters,
+      year: _selectedYear,
+      months: _activeMonths(),
+      periodLabel: _periodLabel(),
+    );
+  }
+
+  Future<void> _exportFinancialReportPdf() async {
+    if (_exportingReport) return;
+    setState(() => _exportingReport = true);
+    try {
+      final data = _financialReportData();
+      await DocumentShare.shareFinancialReport(
+        data: data,
+        filename: 'financial-report-$_selectedYear.pdf',
+      );
+    } catch (error) {
+      debugPrint('Finance PDF export failed: $error');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('تعذر تصدير التقرير المالي.'),
+          backgroundColor: context.colors.errorText,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _exportingReport = false);
+    }
+  }
+
+  Widget _buildExportReportButton() {
+    return SizedBox(
+      width: double.infinity,
+      child: FilledButton.icon(
+        onPressed: _exportingReport ? null : _exportFinancialReportPdf,
+        icon: const Icon(Icons.picture_as_pdf_outlined),
+        label: Text(
+          _exportingReport ? 'جاري التصدير…' : 'تصدير التقرير PDF',
+        ),
+      ),
+    );
   }
 
   void _showAddExpenseDialog() {
@@ -1217,6 +1295,8 @@ class _FinancePageState extends State<FinancePage> {
               ),
             ),
             const SizedBox(height: 20),
+            _buildExportReportButton(),
+            const SizedBox(height: 12),
             ElevatedButton.icon(
               onPressed: _showAddExpenseDialog,
               icon: const Icon(Icons.add_circle_outline),
@@ -1306,7 +1386,7 @@ class _FinancePageState extends State<FinancePage> {
   }
 
   Widget _buildReportTabContent(bool isWide) {
-    // الصافي بعد المصروفات من المحرك المالي، ويشمل خصومات التأمين.
+    // الصافي بعد المصروفات من المحرك المالي: صافي المقبوض ناقص المصروفات فقط.
     final netIncome = _netCash;
     final bookingsDetails = <String>[
       if (_pendingBookingsValue > 0)
@@ -1317,11 +1397,7 @@ class _FinancePageState extends State<FinancePage> {
         'منه ${Money.format(_pendingOutstanding, withCurrency: true)} على حجوزات قيد الانتظار',
       'إجمالي المتبقي لكل الفترات: ${Money.format(_outstandingAllPeriods, withCurrency: true)}',
     ];
-    final netCaption = _deductedDeposits > 0 && _refundsTotal > 0
-        ? 'المقبوض ناقص المسترد زائد خصومات التأمين ناقص المصروفات'
-        : _deductedDeposits > 0
-        ? 'المقبوض زائد خصومات التأمين ناقص المصروفات'
-        : _refundsTotal > 0
+    final netCaption = _refundsTotal > 0
         ? 'المقبوض ناقص المسترد والمصروفات'
         : 'المقبوض ناقص المصروفات';
     // [تعديل] تم إزالة Expanded من Column لأن المحتوى الآن داخل SingleChildScrollView
@@ -1329,6 +1405,8 @@ class _FinancePageState extends State<FinancePage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _buildAdvancedFilterPanel(),
+        const SizedBox(height: 12),
+        _buildExportReportButton(),
         const SizedBox(height: 16),
         _buildCard(
           'الصافي بعد المصروفات',
@@ -1337,6 +1415,16 @@ class _FinancePageState extends State<FinancePage> {
           Icons.account_balance_wallet,
           caption: netCaption,
         ),
+        if (_deductedDeposits > 0) ...[
+          const SizedBox(height: 12),
+          _buildCard(
+            'تأمينات مخصومة',
+            _deductedDeposits,
+            context.colors.primary,
+            Icons.remove_circle_outline,
+            caption: 'خصم من التأمين، خارج إيراد الإيجار والصافي',
+          ),
+        ],
         const SizedBox(height: 12),
         _kpiPair(
           _buildCard(
@@ -1375,65 +1463,18 @@ class _FinancePageState extends State<FinancePage> {
           ),
         ),
         const SizedBox(height: 12),
-        if (isPhoneLayout(context))
-          _kpiPair(
-            _buildCard(
-              'المسترد',
-              _refundsTotal,
-              context.colors.errorText,
-              Icons.undo,
-              caption: 'حسب تاريخ الاسترداد',
-            ),
-            _buildCard(
-              'مبالغ مخصومة من التأمين',
-              _deductedDeposits,
-              context.colors.primary,
-              Icons.remove_circle_outline,
-              caption: 'تعويض عن أضرار أو مخالفات، ويدخل في صافي النقد',
-            ),
-          )
-        else ...[
-          _buildCard(
-            'المسترد',
-            _refundsTotal,
-            context.colors.errorText,
-            Icons.undo,
-            caption: 'حسب تاريخ الاسترداد',
-          ),
-          const SizedBox(height: 12),
-          _buildCard(
-            'مبالغ مخصومة من التأمين',
-            _deductedDeposits,
-            context.colors.primary,
-            Icons.remove_circle_outline,
-            caption: 'تعويض عن أضرار أو مخالفات، ويدخل في صافي النقد',
-          ),
-        ],
+        _buildCard(
+          'المسترد',
+          _refundsTotal,
+          context.colors.errorText,
+          Icons.undo,
+          caption: 'حسب تاريخ الاسترداد',
+        ),
         const SizedBox(height: 12),
         if (isPhoneLayout(context))
           _buildHeldDepositBanner()
         else
           _buildHeldDepositCard(),
-        const SizedBox(height: 12),
-        Text(
-          'إجمالي النقد لديك = الصافي بعد المصروفات + تأمينات العملاء',
-          style: TextStyle(
-            color: context.colors.secondaryText,
-            fontSize: 12.sp(context),
-            height: 1.45,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          '${Money.format(_totalCashOnHand)} = ${Money.format(_netCash)} + ${Money.format(_totalSecurityDeposit)}',
-          style: tabularAmountStyle(
-            TextStyle(
-              color: context.colors.text,
-              fontSize: 13.sp(context),
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ),
         const SizedBox(height: 12),
         Text(
           'قد تُدفع مبالغ الحجز في شهر مختلف عن شهر بدايته، لذلك قد لا يساوي المقبوض والمتبقي قيمة الحجوزات في الفترة نفسها.',
@@ -1925,6 +1966,17 @@ class _FinancePageState extends State<FinancePage> {
           context.colors.netTeal,
           Icons.account_balance_wallet,
         ),
+        if ((dataA['deductedDeposits'] ?? 0) > 0 ||
+            (dataB['deductedDeposits'] ?? 0) > 0) ...[
+          const SizedBox(height: 12),
+          _buildComparisonRow(
+            'تأمينات مخصومة',
+            dataA['deductedDeposits'] ?? 0.0,
+            dataB['deductedDeposits'] ?? 0.0,
+            context.colors.primary,
+            Icons.remove_circle_outline,
+          ),
+        ],
         const SizedBox(height: 12),
         _buildComparisonRow(
           'عدد الحجوزات',

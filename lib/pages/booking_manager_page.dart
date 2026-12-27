@@ -15,6 +15,7 @@ import '../utils/phone_layout.dart';
 import '../widgets/money_amount_field.dart';
 import '../widgets/overflow_safe_dialog_actions.dart';
 import '../widgets/phone_field.dart';
+import '../services/document_share.dart';
 import 'booking_payments_dialog.dart';
 import 'deposit_settlement_page.dart';
 
@@ -97,7 +98,10 @@ String _duplicatePhoneMessage(Object error) {
 }
 
 class BookingManagerPage extends StatefulWidget {
-  const BookingManagerPage({super.key});
+  const BookingManagerPage({super.key, this.openBookingId});
+
+  /// When set, the matching booking is selected and opened after load.
+  final int? openBookingId;
 
   @override
   State<BookingManagerPage> createState() => _BookingManagerPageState();
@@ -109,6 +113,8 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
   List<Map<String, dynamic>> _renters = [];
   DateTime _focusedDay = DateTime.now();
   DateTime? _selectedDay;
+  CalendarFormat _calendarFormat = CalendarFormat.month;
+  bool _openedRequestedBooking = false;
 
   // للتبديل في القائمة الجانبية بين الحجوزات والمستأجرين
   bool _showRentersTab = false;
@@ -144,12 +150,67 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
         _isLoaded = true;
         _loadError = null;
       });
+      _openRequestedBookingIfNeeded();
     } catch (error) {
       debugPrint('BookingManagerPage load failed: $error');
       if (!mounted) return;
       if (!_isLoaded) {
         setState(() => _loadError = 'تعذر تحميل البيانات');
       }
+    }
+  }
+
+  void _openRequestedBookingIfNeeded() {
+    final bookingId = widget.openBookingId;
+    if (bookingId == null || _openedRequestedBooking) return;
+    Map<String, dynamic>? booking;
+    for (final row in _bookings) {
+      if (row['id'] == bookingId) {
+        booking = row;
+        break;
+      }
+    }
+    if (booking == null) return;
+    _openedRequestedBooking = true;
+    final start = DateTime.tryParse(booking['start_date']?.toString() ?? '');
+    if (start != null) {
+      _selectedDay = start;
+      _focusedDay = start;
+    }
+    final opened = booking;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() {});
+      _showEditBookingDialog(opened);
+    });
+  }
+
+  DateTime _weekStart(DateTime day) {
+    final local = DateTime(day.year, day.month, day.day);
+    return local.subtract(Duration(days: local.weekday % 7));
+  }
+
+  void _selectCalendarDay(DateTime day) {
+    setState(() {
+      _selectedDay = day;
+      _focusedDay = day;
+    });
+  }
+
+  Future<void> _shareBookingConfirmation(Map<String, dynamic> booking) async {
+    try {
+      await DocumentShare.shareBookingConfirmation(
+        bookingId: booking['id'] as int,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('تعذر مشاركة تأكيد الحجز.'),
+          backgroundColor: context.colors.errorText,
+        ),
+      );
+      debugPrint('share booking confirmation failed: $error');
     }
   }
 
@@ -1361,6 +1422,88 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
     );
   }
 
+  Widget _buildWeekStrip() {
+    final anchor = _selectedDay ?? _focusedDay;
+    final start = _weekStart(anchor);
+    return Row(
+      key: const ValueKey('calendarWeekStrip'),
+      children: [
+        for (var i = 0; i < 7; i++)
+          Expanded(child: _buildWeekStripDay(start.add(Duration(days: i)))),
+      ],
+    );
+  }
+
+  Widget _buildWeekStripDay(DateTime day) {
+    final selected = isSameDay(_selectedDay, day);
+    final booked = _getBookingsForDay(day).isNotEmpty;
+    final hijri = HijriCalendar.fromDate(day);
+    final keyDate =
+        '${day.year}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: Material(
+        color: selected ? context.colors.primary : context.colors.surface,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          key: ValueKey('weekStripDay-$keyDate'),
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => _selectCalendarDay(day),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 52),
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: selected
+                    ? context.colors.primary
+                    : context.colors.divider,
+              ),
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    toArabicDigits(hijri.hDay),
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14.sp(context),
+                      color: selected
+                          ? context.colors.onPrimary
+                          : context.colors.heading,
+                    ),
+                  ),
+                  Text(
+                    '${day.day}',
+                    style: TextStyle(
+                      fontSize: 11.sp(context),
+                      color: selected
+                          ? context.colors.onPrimary
+                          : context.colors.secondaryText,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Container(
+                    width: 5,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: booked
+                          ? context.colors.bookedDayMarker
+                          : Colors.transparent,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildCalendarDayCell(
     DateTime day, {
     required bool isSelected,
@@ -1904,10 +2047,19 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                                           ),
                                           onPressed: () {
                                             setState(() {
-                                              _focusedDay = DateTime(
-                                                _focusedDay.year,
-                                                _focusedDay.month - 1,
-                                              );
+                                              if (_calendarFormat ==
+                                                  CalendarFormat.week) {
+                                                _focusedDay = _focusedDay
+                                                    .subtract(
+                                                      const Duration(days: 7),
+                                                    );
+                                                _selectedDay = _focusedDay;
+                                              } else {
+                                                _focusedDay = DateTime(
+                                                  _focusedDay.year,
+                                                  _focusedDay.month - 1,
+                                                );
+                                              }
                                             });
                                           },
                                         ),
@@ -1954,10 +2106,18 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                                           ),
                                           onPressed: () {
                                             setState(() {
-                                              _focusedDay = DateTime(
-                                                _focusedDay.year,
-                                                _focusedDay.month + 1,
-                                              );
+                                              if (_calendarFormat ==
+                                                  CalendarFormat.week) {
+                                                _focusedDay = _focusedDay.add(
+                                                  const Duration(days: 7),
+                                                );
+                                                _selectedDay = _focusedDay;
+                                              } else {
+                                                _focusedDay = DateTime(
+                                                  _focusedDay.year,
+                                                  _focusedDay.month + 1,
+                                                );
+                                              }
                                             });
                                           },
                                         ),
@@ -1967,7 +2127,34 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                                 },
                               ),
                               const Divider(height: 16, thickness: 1),
+                              SizedBox(
+                                width: double.infinity,
+                                child: SegmentedButton<CalendarFormat>(
+                                  key: const ValueKey('calendarFormatToggle'),
+                                  showSelectedIcon: false,
+                                  segments: const [
+                                    ButtonSegment<CalendarFormat>(
+                                      value: CalendarFormat.month,
+                                      label: Text('شهر'),
+                                    ),
+                                    ButtonSegment<CalendarFormat>(
+                                      value: CalendarFormat.week,
+                                      label: Text('أسبوع'),
+                                    ),
+                                  ],
+                                  selected: {_calendarFormat},
+                                  onSelectionChanged: (selection) {
+                                    setState(() {
+                                      _calendarFormat = selection.first;
+                                    });
+                                  },
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              _buildWeekStrip(),
+                              const SizedBox(height: 8),
                               TableCalendar(
+                                key: const ValueKey('mainCalendar'),
                                 firstDay: DateTime.utc(2020, 1, 1),
                                 lastDay: DateTime.utc(2050, 12, 31),
                                 focusedDay: _focusedDay,
@@ -1975,17 +2162,24 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                                     isSameDay(_selectedDay, day),
                                 eventLoader: _getBookingsForDay,
                                 onDaySelected: (selectedDay, focusedDay) {
+                                  _selectCalendarDay(selectedDay);
                                   setState(() {
-                                    _selectedDay = selectedDay;
                                     _focusedDay = focusedDay;
                                   });
                                 },
                                 onPageChanged: (focusedDay) {
                                   setState(() {
                                     _focusedDay = focusedDay;
+                                    if (_calendarFormat == CalendarFormat.week) {
+                                      _selectedDay = focusedDay;
+                                    }
                                   });
                                 },
-                                calendarFormat: CalendarFormat.month,
+                                calendarFormat: _calendarFormat,
+                                availableCalendarFormats: const {
+                                  CalendarFormat.month: 'شهر',
+                                  CalendarFormat.week: 'أسبوع',
+                                },
                                 locale: 'ar_AE',
                                 startingDayOfWeek: StartingDayOfWeek.sunday,
                                 headerVisible: false,
@@ -2152,6 +2346,11 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
               title: const Text('سجل التأمين'),
               onTap: () => Navigator.pop(sheetContext, 'deposit'),
             ),
+            ListTile(
+              leading: const Icon(Icons.share_outlined),
+              title: const Text('مشاركة تأكيد الحجز'),
+              onTap: () => Navigator.pop(sheetContext, 'share'),
+            ),
           ],
         ),
       ),
@@ -2175,6 +2374,8 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
       );
       if (!mounted) return;
       await _loadData();
+    } else if (action == 'share') {
+      await _shareBookingConfirmation(booking);
     }
   }
 
@@ -2576,6 +2777,20 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                           ),
                           IconButton(
                             icon: Icon(
+                              Icons.share_outlined,
+                              color: context.colors.primary,
+                              size: 18,
+                            ),
+                            tooltip: 'مشاركة تأكيد الحجز',
+                            onPressed: () => _shareBookingConfirmation(booking),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 48,
+                              minHeight: 48,
+                            ),
+                          ),
+                          IconButton(
+                            icon: Icon(
                               Icons.edit_outlined,
                               color: context.colors.primaryPressed,
                               size: 18,
@@ -2734,6 +2949,20 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                   ),
                   tooltip: 'الدفعات',
                   onPressed: () => _showPaymentActions(booking),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                ),
+                IconButton(
+                  icon: Icon(
+                    Icons.share_outlined,
+                    color: context.colors.primary,
+                    size: 18,
+                  ),
+                  tooltip: 'مشاركة تأكيد الحجز',
+                  onPressed: () => _shareBookingConfirmation(booking),
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(
                     minWidth: 48,
@@ -3017,6 +3246,20 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                   Wrap(
                     spacing: 4,
                     children: [
+                      IconButton(
+                        icon: Icon(
+                          Icons.share_outlined,
+                          color: context.colors.primary,
+                          size: 20,
+                        ),
+                        tooltip: 'مشاركة تأكيد الحجز',
+                        onPressed: () => _shareBookingConfirmation(booking),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 48,
+                          minHeight: 48,
+                        ),
+                      ),
                       IconButton(
                         icon: Icon(
                           Icons.edit_outlined,

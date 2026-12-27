@@ -4,6 +4,8 @@ import '../database_helper.dart';
 import '../services/operations_task_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/money.dart';
+import '../utils/phone_input.dart';
+import 'booking_manager_page.dart';
 import 'booking_payments_dialog.dart';
 import 'deposit_settlement_page.dart';
 
@@ -19,6 +21,8 @@ class _TodayPageState extends State<TodayPage> {
   bool _isLoaded = false;
   String? _loadError;
   List<OperationsTask> _tasks = [];
+  Map<int, Map<String, dynamic>> _bookingsById = {};
+  Map<String, String> _renterNames = {};
 
   @override
   void initState() {
@@ -42,6 +46,8 @@ class _TodayPageState extends State<TodayPage> {
       if (!mounted) return;
       final depositEvents = await _helper.queryAllDepositEvents();
       if (!mounted) return;
+      final renters = await _helper.queryAllRenters();
+      if (!mounted) return;
       final tasks = OperationsTaskService.calculate(
         bookings: bookings,
         payments: payments,
@@ -50,6 +56,14 @@ class _TodayPageState extends State<TodayPage> {
       );
       setState(() {
         _tasks = tasks;
+        _bookingsById = {
+          for (final booking in bookings)
+            if (booking['id'] is int) booking['id'] as int: booking,
+        };
+        _renterNames = {
+          for (final renter in renters)
+            renter['phone'].toString(): renter['full_name'].toString(),
+        };
         _isLoaded = true;
         _loadError = null;
       });
@@ -66,19 +80,47 @@ class _TodayPageState extends State<TodayPage> {
   List<OperationsTask> _tasksOf(OperationsTaskType type) =>
       _tasks.where((task) => task.type == type).toList();
 
-  Future<void> _openTask(OperationsTask task) async {
-    if (task.type == OperationsTaskType.pendingDeposit) {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => const DepositSettlementsPage(),
-        ),
-      );
-    } else {
-      await showDialog<void>(
-        context: context,
-        builder: (_) => BookingPaymentsDialog(bookingId: task.bookingId),
-      );
+  String _renterNameFor(OperationsTask task) {
+    final booking = _bookingsById[task.bookingId];
+    final phone = booking?['phone']?.toString();
+    if (phone != null) {
+      final exact = _renterNames[phone];
+      if (exact != null && exact.trim().isNotEmpty) return exact;
+      for (final entry in _renterNames.entries) {
+        if (PhoneInput.sameNumber(entry.key, phone)) return entry.value;
+      }
     }
+    return 'مستأجر غير معروف';
+  }
+
+  Future<void> _openArrival(OperationsTask task) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('الحجز')),
+          body: BookingManagerPage(openBookingId: task.bookingId),
+        ),
+      ),
+    );
+    if (!mounted) return;
+    await _loadToday();
+  }
+
+  Future<void> _openSettlement(OperationsTask task) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => DepositSettlementsPage(bookingId: task.bookingId),
+      ),
+    );
+    if (!mounted) return;
+    await _loadToday();
+  }
+
+  Future<void> _openPayment(OperationsTask task) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => BookingPaymentsDialog(bookingId: task.bookingId),
+    );
     if (!mounted) return;
     await _loadToday();
   }
@@ -143,17 +185,21 @@ class _TodayPageState extends State<TodayPage> {
       );
     }
 
-    return ListView(
+    return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
-      children: [
-        _buildSection('وصول اليوم', OperationsTaskType.arrivalToday),
-        _buildSection('مغادرة اليوم', OperationsTaskType.departureToday),
-        _buildSection('أرصدة مستحقة', OperationsTaskType.outstandingBalance),
-        _buildSection(
-          'تأمينات بانتظار التسوية',
-          OperationsTaskType.pendingDeposit,
-        ),
-      ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildSection('وصول اليوم', OperationsTaskType.arrivalToday),
+          _buildSection('مغادرة اليوم', OperationsTaskType.departureToday),
+          _buildSection('أرصدة مستحقة', OperationsTaskType.outstandingBalance),
+          _buildSection(
+            'تأمينات بانتظار التسوية',
+            OperationsTaskType.pendingDeposit,
+          ),
+        ],
+      ),
     );
   }
 
@@ -171,20 +217,97 @@ class _TodayPageState extends State<TodayPage> {
           ),
           const SizedBox(height: 8),
           for (final task in tasks) ...[
-            Card(
-              child: ListTile(
-                title: Text(task.title),
-                subtitle: Text(
-                  Money.format(task.amount, withCurrency: true),
-                ),
-                trailing: const DisclosureChevron(),
-                onTap: () => _openTask(task),
-              ),
-            ),
+            _buildTaskCard(task),
             const SizedBox(height: 8),
           ],
         ],
       ),
     );
+  }
+
+  Widget _buildTaskCard(OperationsTask task) {
+    final booking = _bookingsById[task.bookingId];
+    final overdueDays = task.type == OperationsTaskType.outstandingBalance
+        ? OperationsTaskService.daysPastCheckout(booking?['end_date'])
+        : 0;
+    final isOverdue = overdueDays >= 1;
+    final amountColor = isOverdue
+        ? context.colors.expensesTerracotta
+        : context.colors.text;
+    final action = _actionFor(task);
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              _renterNameFor(task),
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: context.colors.heading,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  Money.format(task.amount, withCurrency: true),
+                  key: ValueKey('todayAmount-${task.id}'),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: amountColor,
+                    fontWeight: isOverdue ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+                if (isOverdue)
+                  Container(
+                    key: ValueKey('overdueChip-${task.bookingId}'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: context.colors.errorSurface,
+                      borderRadius: BorderRadius.circular(AppRadius.chip),
+                    ),
+                    child: Text(
+                      OperationsTaskService.overdueChipLabel(overdueDays),
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: context.colors.expensesTerracotta,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FilledButton(
+                key: ValueKey('todayAction-${task.id}'),
+                onPressed: action.onPressed,
+                child: Text(action.label),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  ({String label, VoidCallback onPressed}) _actionFor(OperationsTask task) {
+    switch (task.type) {
+      case OperationsTaskType.arrivalToday:
+        return (label: 'فتح الحجز', onPressed: () => _openArrival(task));
+      case OperationsTaskType.departureToday:
+      case OperationsTaskType.pendingDeposit:
+        return (label: 'تسوية التأمين', onPressed: () => _openSettlement(task));
+      case OperationsTaskType.outstandingBalance:
+        return (label: 'تسجيل دفعة', onPressed: () => _openPayment(task));
+    }
   }
 }
