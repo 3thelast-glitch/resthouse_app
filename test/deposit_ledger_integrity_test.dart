@@ -118,7 +118,7 @@ void main() {
     expect(summary['held'], 300);
   });
 
-  test('deducted deposit enters net cash in its period and held stays out of received', () async {
+  test('deducted deposit stays out of net cash in its period and held stays out of received', () async {
     await helper.insertPayment({
       'booking_id': bookingId,
       'amount': 400,
@@ -160,12 +160,12 @@ void main() {
     );
     expect(october.netReceived, 0);
     expect(october.deductedDeposits, 70);
-    expect(october.netCash, 50);
-    expect(october.totalCashOnHand, 50 + october.heldDeposits);
+    expect(october.netCash, -20);
+    expect(october.heldDeposits, 230);
     expect(october.outstandingBalance, 0);
   });
 
-  test('cross-month deposit keeps deduction income once and reconciles cash', () async {
+  test('cross-month deposit keeps deduction once and leaves net cash rent-only', () async {
     await helper.updateDepositStatus(
       bookingId,
       DatabaseHelper.depositReturned,
@@ -197,9 +197,8 @@ void main() {
       months: {2},
     );
     expect(february.deductedDeposits, 300);
-    expect(february.netCash, 300);
+    expect(february.netCash, 0);
     expect(february.heldDeposits, 700);
-    expect(february.totalCashOnHand, february.netCash + february.heldDeposits);
     expect(february.receivedPayments, 0);
 
     await helper.insertDepositEvent({
@@ -232,9 +231,8 @@ void main() {
       expenses: const [],
       depositEvents: events,
     );
-    expect(all.netCash, 300);
+    expect(all.netCash, 0);
     expect(all.heldDeposits, 0);
-    expect(all.totalCashOnHand, 300);
     expect(all.deductedDeposits, 300);
   });
 

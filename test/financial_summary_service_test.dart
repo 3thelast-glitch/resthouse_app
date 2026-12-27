@@ -380,7 +380,7 @@ void main() {
     expect(summary.netReceived, 550.0);
   });
 
-  test('خصم التأمين يدخل الصافي ولا يدخل المقبوض أو المحتجز', () {
+  test('خصم التأمين يُعرض مستقلاً ولا يدخل الصافي أو المقبوض أو المحتجز', () {
     final summary = FinancialSummaryService.calculate(
       bookings: [
         {
@@ -425,8 +425,60 @@ void main() {
     expect(summary.netReceived, 200.0);
     expect(summary.heldDeposits, 220.0);
     expect(summary.deductedDeposits, 80.0);
-    expect(summary.netCash, 240.0);
-    expect(summary.totalCashOnHand, 460.0);
+    expect(summary.netCash, 160.0);
     expect(summary.outstandingBalance, 800.0);
   });
+
+  test(
+    'مع خصم تأمين حاضر يبقى صافي النقد إيجاراً فقط ويُبلَّغ الخصم مستقلاً',
+    () {
+      final summary = FinancialSummaryService.calculate(
+        bookings: [
+          {
+            'id': 1,
+            'status': 'confirmed',
+            'total_price': 1000.0,
+            'security_deposit': 300.0,
+            'deposit_status': 'pending',
+            'start_date': '2026-08-10',
+          },
+        ],
+        expenses: [
+          {'amount': 50.0, 'date': '2026-08-12'},
+        ],
+        payments: [
+          {
+            'booking_id': 1,
+            'amount': 400.0,
+            'paid_at': '2026-08-09',
+            'status': 'confirmed',
+          },
+        ],
+        depositEvents: [
+          {
+            'booking_id': 1,
+            'type': 'collected',
+            'amount': 300.0,
+            'event_date': '2026-08-09',
+            'voided': 0,
+          },
+          {
+            'booking_id': 1,
+            'type': 'deducted',
+            'amount': 80.0,
+            'event_date': '2026-08-11',
+            'reason': 'تلف',
+            'voided': 0,
+          },
+        ],
+      );
+
+      expect(summary.netReceived, 400.0);
+      expect(summary.expenses, 50.0);
+      expect(summary.deductedDeposits, 80.0);
+      expect(summary.netCash, 350.0);
+      expect(summary.netCash, summary.netReceived - summary.expenses);
+      expect(summary.heldDeposits, 220.0);
+    },
+  );
 }

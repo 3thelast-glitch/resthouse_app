@@ -205,11 +205,7 @@ void main() {
     await tester.runAsync(() async {
       await tester.pumpWidget(const MaterialApp(home: FinancePage()));
       await waitForText(tester, 'تأمينات العملاء لديك');
-      expect(find.text('مبالغ مخصومة من التأمين'), findsOneWidget);
-      expect(
-        find.text('تعويض عن أضرار أو مخالفات، ويدخل في صافي النقد'),
-        findsOneWidget,
-      );
+      expect(find.text('تأمينات مخصومة'), findsNothing);
       expect(
         find.text('مبالغ تُرد للعملاء، وليست من دخلك'),
         findsOneWidget,
@@ -217,7 +213,7 @@ void main() {
       expect(find.text('أمانة • خارج الإيرادات'), findsOneWidget);
       expect(
         find.text('إجمالي النقد لديك = الصافي بعد المصروفات + تأمينات العملاء'),
-        findsOneWidget,
+        findsNothing,
       );
       await tester.tap(find.text('تأمينات العملاء لديك'));
       await tester.pump();
