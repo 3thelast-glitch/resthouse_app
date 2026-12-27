@@ -128,6 +128,70 @@ class OperationsTaskService {
     return tasks;
   }
 
+  /// Days after checkout. Zero means checkout is today or still in the future.
+  static int daysPastCheckout(Object? endDate, {DateTime? now}) {
+    final parsed = DateTime.tryParse(endDate?.toString() ?? '');
+    if (parsed == null) return 0;
+    final today = now ?? DateTime.now();
+    final checkout = DateTime(parsed.year, parsed.month, parsed.day);
+    final current = DateTime(today.year, today.month, today.day);
+    final days = current.difference(checkout).inDays;
+    return days > 0 ? days : 0;
+  }
+
+  static bool isCheckoutOverdue(Object? endDate, {DateTime? now}) =>
+      daysPastCheckout(endDate, now: now) >= 1;
+
+  static String overdueChipLabel(int days) {
+    if (days <= 1) return days == 1 ? 'متأخر يوم' : 'متأخر';
+    if (days == 2) return 'متأخر يومين';
+    if (days <= 10) return 'متأخر $days أيام';
+    return 'متأخر $days يوماً';
+  }
+
+  /// Remaining balances whose checkout date has already passed.
+  static double overdueOutstandingAmount({
+    required Iterable<Map<String, dynamic>> bookings,
+    required Iterable<Map<String, dynamic>> payments,
+    Iterable<Map<String, dynamic>> refunds = const [],
+    DateTime? now,
+  }) {
+    final paymentsByBooking = <int, int>{};
+    for (final payment in payments) {
+      final bookingId = payment['booking_id'];
+      if (bookingId is! int ||
+          (payment['status'] ?? 'confirmed') != 'confirmed') {
+        continue;
+      }
+      paymentsByBooking[bookingId] =
+          (paymentsByBooking[bookingId] ?? 0) +
+          Money.toMinor((payment['amount'] as num?) ?? 0);
+    }
+    final refundsByBooking = <int, int>{};
+    for (final refund in refunds) {
+      final bookingId = refund['booking_id'];
+      if (bookingId is! int) continue;
+      refundsByBooking[bookingId] =
+          (refundsByBooking[bookingId] ?? 0) +
+          Money.toMinor((refund['amount'] as num?) ?? 0);
+    }
+
+    var overdue = 0;
+    for (final booking in bookings) {
+      if (booking['status'] == DatabaseHelper.statusCancelled) continue;
+      final bookingId = booking['id'];
+      if (bookingId is! int) continue;
+      if (!isCheckoutOverdue(booking['end_date'], now: now)) continue;
+      final total = Money.toMinor((booking['total_price'] as num?) ?? 0);
+      final paid =
+          (paymentsByBooking[bookingId] ?? 0) -
+          (refundsByBooking[bookingId] ?? 0);
+      final remaining = total - paid;
+      if (remaining > 0) overdue += remaining;
+    }
+    return Money.fromMinor(overdue);
+  }
+
   static String _dateKey(DateTime date) {
     return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
   }

@@ -4,10 +4,9 @@
 // المسترد: الاستردادات حسب تاريخ الاسترداد. الإلغاء لا ينشئ استرداداً تلقائياً.
 // صافي المقبوض = المقبوض الإجمالي - المسترد.
 // المتبقي: لكل حجز غير ملغى، القيمة ناقص (الدفعات المؤكدة - الاستردادات) مع حد أدنى صفر.
-// خصومات التأمين دخل حسب تاريخ الخصم، ولا تُحسب ضمن المقبوض أو المتبقي.
-// التأمينات المحتجزة التزام قائم وليست إيراداً.
-// الصافي بعد المصروفات = صافي المقبوض + خصومات التأمين - المصروفات.
-// إجمالي النقد لديك = الصافي بعد المصروفات + تأمينات العملاء المحتجزة.
+// خصومات التأمين رقم مستقل حسب تاريخ الخصم، ولا تُحسب ضمن المقبوض أو المتبقي أو الصافي.
+// التأمينات المحتجزة التزام قائم وليست إيراداً، وتُعرض في سطرها فقط.
+// الصافي بعد المصروفات = صافي المقبوض - المصروفات. الإيجار والتأمين لا يُجمعان.
 //
 // الفترة:
 // - قيمة الحجوزات والمتبقي تتبع تاريخ بداية الحجز.
@@ -35,7 +34,6 @@ class FinancialSummary {
     required this.deductedDeposits,
     required this.expenses,
     required this.netCash,
-    required this.totalCashOnHand,
     required this.activeBookings,
     required this.monthlyBookingsValue,
     required this.monthlyReceived,
@@ -58,7 +56,6 @@ class FinancialSummary {
   final double deductedDeposits;
   final double expenses;
   final double netCash;
-  final double totalCashOnHand;
   final int activeBookings;
   final Map<String, double> monthlyBookingsValue;
   final Map<String, double> monthlyReceived;
@@ -180,7 +177,7 @@ class FinancialSummaryService {
         'amount',
       );
     }
-    final netCashMinor = netReceived + deductedDeposits - expenseTotal;
+    final netCashMinor = netReceived - expenseTotal;
 
     final monthlyReceived = _monthlyTotals(
       confirmedPayments,
@@ -209,7 +206,6 @@ class FinancialSummaryService {
       deductedDeposits: Money.fromMinor(deductedDeposits),
       expenses: Money.fromMinor(expenseTotal),
       netCash: Money.fromMinor(netCashMinor),
-      totalCashOnHand: Money.fromMinor(netCashMinor + heldDeposits),
       activeBookings: activeBookings.length,
       monthlyBookingsValue: _monthlyTotals(
         bookingRows.where(
