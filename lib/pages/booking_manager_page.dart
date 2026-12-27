@@ -98,10 +98,17 @@ String _duplicatePhoneMessage(Object error) {
 }
 
 class BookingManagerPage extends StatefulWidget {
-  const BookingManagerPage({super.key, this.openBookingId});
+  const BookingManagerPage({
+    super.key,
+    this.openBookingId,
+    this.initialShowRentersTab = false,
+  });
 
   /// When set, the matching booking is selected and opened after load.
   final int? openBookingId;
+
+  /// When true, the directory opens on the renters list.
+  final bool initialShowRentersTab;
 
   @override
   State<BookingManagerPage> createState() => _BookingManagerPageState();
@@ -123,12 +130,45 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
   int _pendingDepositCount = 0;
   bool _isLoaded = false;
   String? _loadError;
+  final GlobalKey _rentersDirectoryKey = GlobalKey();
+  bool _didRevealRentersDirectory = false;
 
   @override
   void initState() {
     super.initState();
     _selectedDay = DateTime.now();
+    _showRentersTab = widget.initialShowRentersTab;
     _loadData();
+  }
+
+  @override
+  void didUpdateWidget(covariant BookingManagerPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialShowRentersTab && !oldWidget.initialShowRentersTab) {
+      setState(() => _showRentersTab = true);
+      _didRevealRentersDirectory = false;
+      _revealRentersDirectoryIfNeeded();
+    }
+  }
+
+  void _revealRentersDirectoryIfNeeded() {
+    if (!widget.initialShowRentersTab ||
+        !_showRentersTab ||
+        _didRevealRentersDirectory ||
+        !_isLoaded) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _didRevealRentersDirectory) return;
+      final target = _rentersDirectoryKey.currentContext;
+      if (target == null) return;
+      _didRevealRentersDirectory = true;
+      Scrollable.ensureVisible(
+        target,
+        alignment: 0.05,
+        duration: const Duration(milliseconds: 200),
+      );
+    });
   }
 
   Future<void> _loadData() async {
@@ -151,6 +191,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
         _loadError = null;
       });
       _openRequestedBookingIfNeeded();
+      _revealRentersDirectoryIfNeeded();
     } catch (error) {
       debugPrint('BookingManagerPage load failed: $error');
       if (!mounted) return;
@@ -1539,8 +1580,11 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
     }
 
     final opacity = isOutside ? 0.55 : 1.0;
+    final dayKey =
+        '${day.year}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
 
     return Opacity(
+      key: ValueKey('calendarDay-$dayKey'),
       opacity: opacity,
       child: Container(
         margin: const EdgeInsets.all(3.0),
@@ -1652,16 +1696,18 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                   children: [
                     Expanded(
                       child: ListView(
-                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
+                        key: const ValueKey('bookingsCompactScroll'),
+                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
                         children: [
-                          calendarPanel,
+                          if (_showRentersTab) directoryPanel else calendarPanel,
                           const SizedBox(height: 12),
-                          directoryPanel,
+                          if (_showRentersTab) calendarPanel else directoryPanel,
                         ],
                       ),
                     ),
                     if (!keyboardOpen)
                       Material(
+                        key: const ValueKey('bookingsPinnedActionBar'),
                         color: context.colors.background,
                         child: SafeArea(
                           top: false,
@@ -1797,6 +1843,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
   }) {
     final list = _showRentersTab ? _buildRentersList() : _buildBookingsList();
     return Container(
+      key: _showRentersTab ? _rentersDirectoryKey : null,
       color: context.colors.surface,
       padding: const EdgeInsets.all(12),
       child: Column(
@@ -2246,6 +2293,7 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
                                   },
                                 ),
                               ),
+                              const SizedBox(height: 8),
                             ],
                           ),
                         ),
@@ -3038,7 +3086,10 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
       itemCount: sorted.length,
       itemBuilder: (context, index) {
         final renter = sorted[index];
+        final phone = renter['phone']?.toString() ?? '';
+        final bookingCount = (renter['rental_count'] as num?)?.toInt() ?? 0;
         return Card(
+          key: ValueKey('renterRow-$phone'),
           elevation: 0,
           color: context.colors.background,
           margin: const EdgeInsets.symmetric(vertical: 4),
@@ -3088,9 +3139,10 @@ class _BookingManagerPageState extends State<BookingManagerPage> {
               ],
             ),
             subtitle: Text(
-              'هاتف: ${PhoneInput.display(renter['phone'])}\nمرات التأجير: ${renter['rental_count'] ?? 0}',
+              'هاتف: ${PhoneInput.display(renter['phone'])}\nعدد الحجوزات: $bookingCount',
               style: TextStyle(fontSize: 11.sp(context)),
             ),
+            isThreeLine: true,
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [

@@ -16,14 +16,35 @@ class MainShellPage extends StatefulWidget {
 class _MainShellPageState extends State<MainShellPage> {
   int _selectedIndex = 0;
   int _dbSessionId = 0;
+  bool _openBookingsOnRentersTab = false;
 
   void _handleDatabaseRestored() {
     setState(() => _dbSessionId++);
   }
 
+  void _selectDestination(int index) {
+    setState(() {
+      _selectedIndex = index;
+      _openBookingsOnRentersTab = false;
+    });
+  }
+
+  void _openRentersDirectory() {
+    setState(() {
+      _selectedIndex = 1;
+      _openBookingsOnRentersTab = true;
+    });
+  }
+
   List<Widget> get _pages => [
-    UltimateDashboardPage(key: ValueKey('dashboard_$_dbSessionId')),
-    BookingManagerPage(key: ValueKey('bookings_$_dbSessionId')),
+    UltimateDashboardPage(
+      key: ValueKey('dashboard_$_dbSessionId'),
+      onOpenRenters: _openRentersDirectory,
+    ),
+    BookingManagerPage(
+      key: ValueKey('bookings_$_dbSessionId'),
+      initialShowRentersTab: _openBookingsOnRentersTab,
+    ),
     FinancePage(key: ValueKey('finance_$_dbSessionId')),
     SettingsPage(
       key: ValueKey('settings_$_dbSessionId'),
@@ -113,9 +134,7 @@ class _MainShellPageState extends State<MainShellPage> {
               labelBehavior: isLargeText
                   ? NavigationDestinationLabelBehavior.onlyShowSelected
                   : NavigationDestinationLabelBehavior.alwaysShow,
-              onDestinationSelected: (index) {
-                setState(() => _selectedIndex = index);
-              },
+              onDestinationSelected: _selectDestination,
               destinations: const [
                 NavigationDestination(
                   icon: Icon(Icons.dashboard_outlined),
@@ -223,7 +242,7 @@ class _MainShellPageState extends State<MainShellPage> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'الإصدار 1.0.5',
+                    'الإصدار 1.0.6',
                     style: Theme.of(context).textTheme.labelSmall,
                   ),
                 ),
@@ -246,7 +265,7 @@ class _MainShellPageState extends State<MainShellPage> {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: () => setState(() => _selectedIndex = index),
+        onTap: () => _selectDestination(index),
         borderRadius: BorderRadius.circular(AppRadius.medium),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),

@@ -15,12 +15,17 @@ import '../utils/phone_input.dart';
 import '../utils/phone_layout.dart';
 import '../widgets/money_amount_field.dart';
 import '../widgets/phone_field.dart';
+import 'booking_manager_page.dart';
 import 'deposit_settlement_page.dart';
 import 'settings_page.dart';
 import 'today_page.dart';
 
 class UltimateDashboardPage extends StatefulWidget {
-  const UltimateDashboardPage({super.key});
+  const UltimateDashboardPage({super.key, this.onOpenRenters});
+
+  /// Opens the bookings shell on the renters directory. When omitted, the
+  /// dashboard pushes [BookingManagerPage] on the renters tab itself.
+  final VoidCallback? onOpenRenters;
 
   @override
   State<UltimateDashboardPage> createState() => _UltimateDashboardPageState();
@@ -1228,6 +1233,8 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
         value: '$_rentersCount مستأجر',
         icon: Icons.people,
         color: context.colors.secondaryText,
+        cardKey: const ValueKey('dashboardRentersCard'),
+        onTap: _openRentersDirectory,
       ),
     ];
 
@@ -1522,6 +1529,24 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
     );
   }
 
+  Future<void> _openRentersDirectory() async {
+    final openRenters = widget.onOpenRenters;
+    if (openRenters != null) {
+      openRenters();
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('قائمة المستأجرين')),
+          body: const BookingManagerPage(initialShowRentersTab: true),
+        ),
+      ),
+    );
+    if (!mounted) return;
+    await _loadDashboardData();
+  }
+
   Widget _buildMetricCard({
     required String title,
     required String value,
@@ -1530,6 +1555,8 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
     Color? backgroundColor,
     String? subtitle,
     Color? subtitleColor,
+    Key? cardKey,
+    VoidCallback? onTap,
   }) {
     final valueText = FittedBox(
       fit: BoxFit.scaleDown,
@@ -1563,9 +1590,70 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
     final resolvedBackground = backgroundColor ?? context.colors.surface;
     final outstandingCard =
         resolvedBackground == context.colors.outstandingBackground;
+    final content = Padding(
+      padding: const EdgeInsets.all(16.0),
+      child: isPhoneLayout(context)
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                iconAvatar,
+                const SizedBox(height: 8),
+                titleText,
+                const SizedBox(height: 4),
+                valueText,
+                if (subtitle != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle,
+                    style: tabularAmountStyle(
+                      TextStyle(
+                        fontSize: 11.sp(context),
+                        fontWeight: FontWeight.w700,
+                        color: subtitleColor ?? context.colors.expensesTerracotta,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            )
+          : Row(
+              children: [
+                iconAvatar,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      titleText,
+                      const SizedBox(height: 4),
+                      valueText,
+                      if (subtitle != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          subtitle,
+                          style: tabularAmountStyle(
+                            TextStyle(
+                              fontSize: 11.sp(context),
+                              fontWeight: FontWeight.w700,
+                              color:
+                                  subtitleColor ??
+                                  context.colors.expensesTerracotta,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+    );
+
     return Card(
+      key: cardKey,
       color: resolvedBackground,
       elevation: 1,
+      clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.card),
         side: BorderSide(
@@ -1574,64 +1662,12 @@ class _UltimateDashboardPageState extends State<UltimateDashboardPage> {
               : context.colors.divider,
         ),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: isPhoneLayout(context)
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  iconAvatar,
-                  const SizedBox(height: 8),
-                  titleText,
-                  const SizedBox(height: 4),
-                  valueText,
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle,
-                      style: tabularAmountStyle(
-                        TextStyle(
-                          fontSize: 11.sp(context),
-                          fontWeight: FontWeight.w700,
-                          color: subtitleColor ?? context.colors.expensesTerracotta,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              )
-            : Row(
-                children: [
-                  iconAvatar,
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        titleText,
-                        const SizedBox(height: 4),
-                        valueText,
-                        if (subtitle != null) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            subtitle,
-                            style: tabularAmountStyle(
-                              TextStyle(
-                                fontSize: 11.sp(context),
-                                fontWeight: FontWeight.w700,
-                                color:
-                                    subtitleColor ??
-                                    context.colors.expensesTerracotta,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-      ),
+      child: onTap == null
+          ? content
+          : InkWell(
+              onTap: onTap,
+              child: content,
+            ),
     );
   }
 

@@ -847,11 +847,18 @@ class _FinancePageState extends State<FinancePage> {
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 3),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 10,
-                height: 10,
-                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                  ),
+                ),
               ),
               const SizedBox(width: 6),
               Expanded(
@@ -862,7 +869,7 @@ class _FinancePageState extends State<FinancePage> {
                     fontWeight: FontWeight.w600,
                     color: context.colors.secondaryText,
                   ),
-                  overflow: TextOverflow.ellipsis,
+                  softWrap: true,
                 ),
               ),
             ],
@@ -981,14 +988,28 @@ class _FinancePageState extends State<FinancePage> {
     ];
     int monthNum = value.toInt(); // 1-indexed month number
     if (monthNum >= 1 && monthNum <= 12) {
+      final monthCount = _fullYearSelected ? 12 : _selectedMonths.length;
+      final slotWidth = monthCount <= 0
+          ? meta.parentAxisSize
+          : (meta.parentAxisSize / monthCount) - 2;
       return SideTitleWidget(
         meta: meta,
-        child: Text(
-          months[monthNum - 1],
-          style: TextStyle(
-            fontSize: 9.sp(context),
-            fontWeight: FontWeight.bold,
-            color: context.colors.secondaryText,
+        child: SizedBox(
+          width: slotWidth.clamp(16.0, 72.0),
+          height: 28,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              months[monthNum - 1],
+              key: ValueKey('financeBarMonthLabel-$monthNum'),
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(
+                fontSize: 9.sp(context),
+                fontWeight: FontWeight.bold,
+                color: context.colors.secondaryText,
+              ),
+            ),
           ),
         ),
       );
@@ -2863,7 +2884,7 @@ class _FinancePageState extends State<FinancePage> {
                 ),
                 const SizedBox(height: 16),
                 SizedBox(
-                  height: 160,
+                  height: 188,
                   child: BarChart(
                     BarChartData(
                       alignment: BarChartAlignment.spaceAround,
@@ -2891,6 +2912,7 @@ class _FinancePageState extends State<FinancePage> {
                         bottomTitles: AxisTitles(
                           sideTitles: SideTitles(
                             showTitles: true,
+                            reservedSize: 42,
                             getTitlesWidget: _getBarBottomTitles,
                           ),
                         ),
@@ -2966,6 +2988,24 @@ class _FinancePageState extends State<FinancePage> {
                         textAlign: TextAlign.center,
                       ),
                     ),
+                  )
+                else if (isPhoneLayout(context))
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(
+                        height: 110,
+                        child: PieChart(
+                          PieChartData(
+                            sectionsSpace: 2,
+                            centerSpaceRadius: 18,
+                            sections: _buildPieSections(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _buildPieLegend(),
+                    ],
                   )
                 else
                   Row(
