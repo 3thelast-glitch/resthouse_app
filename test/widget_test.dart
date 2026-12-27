@@ -30,7 +30,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('إعدادات النظام والنسخ').hitTestable(), findsOneWidget);
-    expect(find.text('الإصدار 1.0.5').hitTestable(), findsOneWidget);
+    expect(find.text('الإصدار 1.0.6').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
