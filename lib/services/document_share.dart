@@ -8,6 +8,7 @@ import '../database_helper.dart';
 import '../utils/money.dart';
 import '../utils/phone_input.dart';
 import 'document_service.dart';
+import 'statistics_service.dart';
 
 /// Loads booking data, writes a temp PDF, and opens the platform share sheet.
 class DocumentShare {
@@ -48,6 +49,18 @@ class DocumentShare {
       bytes,
       filename: filename,
       subject: 'التقرير المالي',
+    );
+  }
+
+  static Future<void> shareStatisticsReport({
+    required StatisticsReportData data,
+    required String filename,
+  }) async {
+    final bytes = await buildStatisticsReportPdf(data);
+    await sharePdfBytes(
+      bytes,
+      filename: filename,
+      subject: 'تقرير الإحصائيات',
     );
   }
 
@@ -104,6 +117,8 @@ class DocumentShare {
         securityDeposit: (booking['security_deposit'] as num?) ?? 0,
       ),
       bookingStatus: _bookingStatusLabel(booking['status']?.toString()),
+      bookingReference: bookingId.toString(),
+      createdOn: await _bookingCreatedOn(bookingId),
     );
   }
 
@@ -134,11 +149,16 @@ class DocumentShare {
     final refunds = await helper.queryRefundsForBooking(bookingId);
     final renters = await helper.queryAllRenters();
     final renter = _renterFor(renters, booking['phone']);
+    final rentTotal = (booking['total_price'] as num?) ?? 0;
     final remaining = remainingAfterPayment(
-      total: (booking['total_price'] as num?) ?? 0,
+      total: rentTotal,
       payments: payments,
       refunds: refunds,
       payment: payment,
+    );
+    final method = payment['method']?.toString().trim();
+    final paidToDate = Money.fromMinor(
+      Money.toMinor(rentTotal) - Money.toMinor(remaining),
     );
     return PaymentReceiptData(
       amount: (payment['amount'] as num?) ?? 0,
@@ -147,6 +167,12 @@ class DocumentShare {
       checkInGregorian: booking['start_date'].toString(),
       checkOutGregorian: booking['end_date'].toString(),
       remainingAfter: remaining,
+      bookingReference: bookingId.toString(),
+      paymentReference: paymentId.toString(),
+      paymentMethod: (method == null || method.isEmpty) ? null : method,
+      renterPhone: PhoneInput.display(booking['phone']),
+      rentTotal: rentTotal,
+      paidToDate: paidToDate < 0 ? 0 : paidToDate,
     );
   }
 
@@ -182,6 +208,30 @@ class DocumentShare {
     }
     final remaining = Money.toMinor(total) - (paidMinor - refundedMinor);
     return Money.fromMinor(remaining > 0 ? remaining : 0);
+  }
+
+  /// Booking rows have no created_at column. The creation timestamp lives on
+  /// the matching audit event when that event still exists.
+  static Future<String?> _bookingCreatedOn(int bookingId) async {
+    final db = await DatabaseHelper.instance.database;
+    final rows = await db.query(
+      DatabaseHelper.tableAuditEvents,
+      columns: ['created_at'],
+      where: 'entity_type = ? AND entity_id = ? AND action = ?',
+      whereArgs: ['booking', bookingId.toString(), 'created'],
+      orderBy: 'created_at ASC, id ASC',
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    final raw = rows.first['created_at']?.toString() ?? '';
+    final parsed = DateTime.tryParse(raw);
+    if (parsed == null) {
+      return raw.trim().isEmpty ? null : raw;
+    }
+    final local = parsed.toLocal();
+    final month = local.month.toString().padLeft(2, '0');
+    final day = local.day.toString().padLeft(2, '0');
+    return '${local.year}-$month-$day';
   }
 
   static Map<String, dynamic> _renterFor(
